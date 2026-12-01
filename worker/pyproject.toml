@@ -1,0 +1,18 @@
+[project]
+name = "worker"
+version = "0.1.0"
+description = "Background worker: resume parsing/embedding and nightly ingestion."
+requires-python = ">=3.12"
+dependencies = [
+    "core",
+]
+
+[project.scripts]
+worker = "worker.main:main"
+
+[tool.uv.sources]
+core = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.10,<0.11"]
+build-backend = "uv_build"
