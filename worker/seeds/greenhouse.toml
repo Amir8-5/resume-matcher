@@ -1,0 +1,112 @@
+# Greenhouse job boards to ingest (M0.5 seed list).
+#
+# token = the board token in https://boards-api.greenhouse.io/v1/boards/{token}/jobs
+# name  = display name shown in the app
+#
+# Picked 2026-12-01: every board below returned 200 and listed at least one
+# Canadian posting. Many Canadian companies (Wealthsimple, 1Password, Ada, KOHO,
+# Hopper, Lightspeed, ...) aren't on Greenhouse under their obvious token.
+
+[[boards]]
+token = "affirm"
+name = "Affirm"
+
+[[boards]]
+token = "okta"
+name = "Okta"
+
+[[boards]]
+token = "lyft"
+name = "Lyft"
+
+[[boards]]
+token = "stripe"
+name = "Stripe"
+
+[[boards]]
+token = "gitlab"
+name = "GitLab"
+
+[[boards]]
+token = "instacart"
+name = "Instacart"
+
+[[boards]]
+token = "brex"
+name = "Brex"
+
+[[boards]]
+token = "samsara"
+name = "Samsara"
+
+[[boards]]
+token = "elastic"
+name = "Elastic"
+
+[[boards]]
+token = "databricks"
+name = "Databricks"
+
+[[boards]]
+token = "asana"
+name = "Asana"
+
+[[boards]]
+token = "mongodb"
+name = "MongoDB"
+
+[[boards]]
+token = "d2l"
+name = "D2L"
+
+[[boards]]
+token = "geotab"
+name = "Geotab"
+
+[[boards]]
+token = "mozilla"
+name = "Mozilla"
+
+[[boards]]
+token = "robinhood"
+name = "Robinhood"
+
+[[boards]]
+token = "dropbox"
+name = "Dropbox"
+
+[[boards]]
+token = "pinterest"
+name = "Pinterest"
+
+[[boards]]
+token = "faire"
+name = "Faire"
+
+[[boards]]
+token = "coinbase"
+name = "Coinbase"
+
+[[boards]]
+token = "airbnb"
+name = "Airbnb"
+
+[[boards]]
+token = "reddit"
+name = "Reddit"
+
+[[boards]]
+token = "gusto"
+name = "Gusto"
+
+[[boards]]
+token = "twilio"
+name = "Twilio"
+
+[[boards]]
+token = "hootsuite"
+name = "Hootsuite"
+
+[[boards]]
+token = "datadog"
+name = "Datadog"

@@ -11,11 +11,11 @@ Early development; the site is targeted for December 2026.
 | Milestone | What it delivers | State |
 |---|---|---|
 | Skeleton | Repo, Docker Compose stack, CI, health check | Done |
-| M0.5 | Greenhouse ingestion for a small set of companies, jobs API, simple jobs list and detail pages | In progress (database layer done) |
+| M0.5 | Greenhouse ingestion for a small set of companies, jobs API, simple jobs list and detail pages | In progress (database and ingestion done) |
 | M0 | Resume upload and parsing, embeddings, two-stage matching with explanations and gaps, accounts, alerts, deployment | Planned |
 | M1 | C++ vector engine (separate repo) implementing the same `VectorIndex` interface | Planned |
 
-Right now the app boots end to end. The home page reports whether the API is reachable, and the database schema for companies, raw postings and jobs is in place. There are no job pages or resume upload yet.
+Right now the app boots end to end, and a one-off command loads about 6,000 postings from 26 company boards into Postgres, about 950 of them in Canada. The home page only reports whether the API is reachable: there's no jobs API, job pages or resume upload yet.
 
 ## Architecture
 
@@ -32,14 +32,14 @@ flowchart LR
 
 - **web** (`web/`): Next.js (App Router, TypeScript). It talks to the API server-side, using types generated from the API's OpenAPI spec (planned for M0.5).
 - **api** (`api/`): FastAPI. All routes live under `/api/v1`, and interactive docs are at `/api/v1/docs`.
-- **worker** (`worker/`): background jobs, namely resume parsing and embedding, and job ingestion. It runs in its own container with a CPU limit so heavy work can't starve the API. For now it is a placeholder process.
+- **worker** (`worker/`): background jobs, namely resume parsing and embedding, and job ingestion. It runs in its own container with a CPU limit so heavy work can't starve the API. Ingestion runs as a one-off command for now. The long-running process is a placeholder until the job queue arrives.
 - **core** (`core/`): Python code shared by the api and worker: settings, the SQLAlchemy models, database sessions and the Alembic migrations. Later it will also hold the `VectorIndex` interface and the embedding code.
 - **Postgres + pgvector** is the source of truth and keeps every vector, so any search index can be rebuilt from it. **Redis** holds queues, caches and sessions.
 - **Search goes only through `VectorIndex`** (`upsert`, `delete`, `search`). pgvector implements it now; the M1 C++ engine will implement the same interface without changes elsewhere.
 
 ## Data sources
 
-Job postings come from the public [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html), the read-only API that companies use to power their own careers pages. It needs no key. Ingestion is being built in M0.5. It is designed to make one request per company, space requests out (about one per second), and skip boards that haven't changed since the last fetch. The app stores postings so it can search them, but will show only a short snippet of each description and link every listing back to the original posting on the company's board.
+Job postings come from the public [Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html), the read-only API that companies use to power their own careers pages. It needs no key. The companies are listed in [`worker/seeds/greenhouse.toml`](worker/seeds/greenhouse.toml). Ingestion makes one request per company, spaces requests out (about one per second), and sends back each board's ETag so unchanged boards are skipped. A posting counts as Canadian if its location or any of its offices is in Canada, including "Remote Canada". The app stores postings so it can search them, but will show only a short snippet of each description and link every listing back to the original posting on the company's board.
 
 ## Running locally
 
@@ -72,6 +72,23 @@ Compose starts Postgres and Redis, runs the database migrations (the one-shot `m
 | Redis | 6379 |
 
 Postgres is published on 5433 so it doesn't clash with a Postgres already installed on 5432. To change ports or the database credentials, copy `.env.example` to `.env` and edit it.
+
+### Load job postings
+
+The database starts empty. Fetch the seeded Greenhouse boards (26 companies, about 30 seconds):
+
+```sh
+docker compose run --rm worker worker ingest-greenhouse
+```
+
+Running it again only downloads boards that changed. Useful options:
+
+```sh
+docker compose run --rm worker worker ingest-greenhouse --token faire   # one board (repeat --token for more)
+docker compose run --rm worker worker ingest-greenhouse --force         # ignore ETags, re-process everything
+```
+
+Outside Docker, the same command is `uv run worker ingest-greenhouse`.
 
 ### Develop with hot reload
 

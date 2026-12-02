@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Background worker: resume parsing/embedding and nightly ingestion."
 requires-python = ">=3.12"
 dependencies = [
+    "beautifulsoup4>=4.12",
     "core",
+    "httpx>=0.28",
 ]
 
 [project.scripts]
