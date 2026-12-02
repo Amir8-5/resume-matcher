@@ -8,6 +8,20 @@ on:
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      # Same image and host port as Compose, so the default DATABASE_URL works.
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg17
+        env:
+          POSTGRES_USER: resume_matcher
+          POSTGRES_PASSWORD: resume_matcher
+          POSTGRES_DB: resume_matcher
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U resume_matcher"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

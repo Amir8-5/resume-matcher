@@ -16,7 +16,7 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
-testpaths = ["api/tests"]
+testpaths = ["core/tests", "api/tests"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "api", "worker"]
