@@ -8,6 +8,10 @@ UV_VERSION=0.10.10
 # root-owned; hand them to the container user.
 sudo chown "$(id -u):$(id -g)" .venv web/node_modules web/.next
 
+# A local Windows/macOS workspace mount shows up as owned by root, so git refuses it
+# ("dubious ownership") until it is marked safe.
+git config --global --add safe.directory "$PWD"
+
 curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | sh
 export PATH="$HOME/.local/bin:$PATH"
 
