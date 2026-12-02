@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Runs once when the Codespace / dev container is created: installs dev tooling and deps.
+set -euo pipefail
+
+UV_VERSION=0.10.10
+
+curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | sh
+export PATH="$HOME/.local/bin:$PATH"
+
+# pnpm version comes from web/package.json "packageManager".
+# No sudo: Node lives under nvm, which sudo's PATH doesn't include; its bin dir is writable by the user.
+corepack enable
+
+uv sync
+(cd web && corepack pnpm install --frozen-lockfile)
