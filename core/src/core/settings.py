@@ -8,7 +8,10 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = "postgresql://resume_matcher:resume_matcher@localhost:5432/resume_matcher"
+    # Plain postgresql:// URL (what Compose and hosting providers hand out);
+    # core.db switches it to the psycopg 3 driver for SQLAlchemy.
+    # Default targets the Compose Postgres from the host (published on 5433).
+    database_url: str = "postgresql://resume_matcher:resume_matcher@localhost:5433/resume_matcher"
     redis_url: str = "redis://localhost:6379/0"
 
 

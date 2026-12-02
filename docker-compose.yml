@@ -11,7 +11,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-resume_matcher}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-resume_matcher}
       POSTGRES_DB: ${POSTGRES_DB:-resume_matcher}
-    ports: ["5432:5432"]
+    # Host port 5433 so it doesn't collide with a locally installed Postgres on 5432.
+    ports: ["${POSTGRES_HOST_PORT:-5433}:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
@@ -30,6 +31,16 @@ services:
       timeout: 3s
       retries: 10
 
+  # One-shot: applies Alembic migrations, then exits. api and worker wait for it.
+  migrate:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    command: ["migrate", "upgrade"]
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+
   api:
     build:
       context: .
@@ -37,7 +48,7 @@ services:
     environment: *backend-env
     ports: ["8000:8000"]
     depends_on:
-      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/healthz')"]
@@ -53,7 +64,7 @@ services:
     # Keep parsing/ingestion from starving the api.
     cpus: ${WORKER_CPUS:-1.0}
     depends_on:
-      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
 
   web:
