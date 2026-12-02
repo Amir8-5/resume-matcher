@@ -6,8 +6,19 @@
     "ghcr.io/devcontainers/features/node:1": { "version": "22" }
   },
   "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  // Platform-specific and build-output folders live in Docker volumes, not in the
+  // workspace folder. On a local Windows/macOS checkout the workspace is a slow
+  // shared-filesystem mount where Turbopack can't write .next (EPERM), and installing
+  // there would overwrite the host's own .venv / node_modules with Linux builds.
+  "mounts": [
+    "source=resume-matcher-venv-${devcontainerId},target=${containerWorkspaceFolder}/.venv,type=volume",
+    "source=resume-matcher-node-modules-${devcontainerId},target=${containerWorkspaceFolder}/web/node_modules,type=volume",
+    "source=resume-matcher-next-${devcontainerId},target=${containerWorkspaceFolder}/web/.next,type=volume"
+  ],
   "containerEnv": {
-    "UV_LINK_MODE": "copy"
+    "UV_LINK_MODE": "copy",
+    // Keep pnpm's package store in the container, not at the root of the workspace mount.
+    "npm_config_store_dir": "/home/vscode/.pnpm-store"
   },
   "postCreateCommand": "bash .devcontainer/post-create.sh",
   "postStartCommand": "bash .devcontainer/post-start.sh",
@@ -15,7 +26,7 @@
   "portsAttributes": {
     "3000": { "label": "web", "onAutoForward": "openBrowser" },
     "8000": { "label": "api", "onAutoForward": "silent" },
-    "5432": { "label": "postgres", "onAutoForward": "ignore" },
+    "5433": { "label": "postgres", "onAutoForward": "ignore" },
     "6379": { "label": "redis", "onAutoForward": "ignore" }
   },
   "customizations": {
