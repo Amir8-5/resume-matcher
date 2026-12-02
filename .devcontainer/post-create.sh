@@ -4,6 +4,10 @@ set -euo pipefail
 
 UV_VERSION=0.10.10
 
+# The .venv, web/node_modules and web/.next volumes (see devcontainer.json) are created
+# root-owned; hand them to the container user.
+sudo chown "$(id -u):$(id -g)" .venv web/node_modules web/.next
+
 curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | sh
 export PATH="$HOME/.local/bin:$PATH"
 

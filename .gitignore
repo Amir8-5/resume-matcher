@@ -3,6 +3,9 @@ CLAUDE.md
 study-vault/
 .env
 
+# pnpm store, if one ever lands in the workspace (e.g. from a dev container)
+.pnpm-store/
+
 # Python
 .venv/
 __pycache__/
