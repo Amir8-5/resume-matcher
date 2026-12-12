@@ -1,5 +1,7 @@
 from fastapi import APIRouter, FastAPI
 
+from api import jobs
+
 API_PREFIX = "/api/v1"
 
 app = FastAPI(
@@ -18,4 +20,5 @@ def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
+router.include_router(jobs.router)
 app.include_router(router)
