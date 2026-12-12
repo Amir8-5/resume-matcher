@@ -9,6 +9,9 @@ dependencies = [
     "uvicorn[standard]>=0.32",
 ]
 
+[project.scripts]
+export-openapi = "api.export_openapi:main"
+
 [tool.uv.sources]
 core = { workspace = true }
 
