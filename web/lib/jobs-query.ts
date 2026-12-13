@@ -3,7 +3,7 @@
 
 export const PAGE_SIZE = 25;
 export const LOCATION_MAX_LENGTH = 100; // the API rejects longer location filters
-const INT32_MAX = 2_147_483_647; // companies.id is a Postgres integer
+const INT32_MAX = 2_147_483_647; // ids are Postgres integers
 
 export type JobsQuery = {
   company?: number;
@@ -16,6 +16,13 @@ export type SearchParams = Record<string, string | string[] | undefined>;
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/** A database id from the URL: digits only, 1 to 2^31-1. Anything else is null. */
+export function parseId(value: string | undefined): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const id = Number(value);
+  return id >= 1 && id <= INT32_MAX ? id : null;
 }
 
 function isIsoDate(value: string): boolean {
@@ -33,11 +40,8 @@ function isIsoDate(value: string): boolean {
 export function parseJobsQuery(params: SearchParams): JobsQuery {
   const query: JobsQuery = {};
 
-  const company = first(params.company)?.trim();
-  if (company && /^\d+$/.test(company)) {
-    const id = Number(company);
-    if (id >= 1 && id <= INT32_MAX) query.company = id;
-  }
+  const company = parseId(first(params.company)?.trim());
+  if (company !== null) query.company = company;
 
   const location = first(params.location)?.trim();
   if (location) query.location = location.slice(0, LOCATION_MAX_LENGTH);

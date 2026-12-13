@@ -9,6 +9,7 @@ import type { components } from "./schema";
 
 export type JobListItem = components["schemas"]["JobListItem"];
 export type CompanyFilter = components["schemas"]["CompanyFilter"];
+export type Job = components["schemas"]["JobDetail"];
 
 export type JobsPage =
   | { kind: "page"; items: JobListItem[]; nextCursor: string | null }
@@ -33,6 +34,19 @@ export async function listJobs(query: JobsQuery): Promise<JobsPage> {
   // 400 means the cursor didn't decode: an old or hand-edited link, not an outage.
   if (response.status === 400) return { kind: "invalid-cursor" };
   throw new Error(`GET /api/v1/jobs returned ${response.status}`);
+}
+
+/** One job, or null if it doesn't exist or isn't Canadian. Closed jobs are returned. */
+export async function getJob(id: number): Promise<Job | null> {
+  "use cache";
+  cacheLife("minutes");
+  const { data, response } = await api.GET("/api/v1/jobs/{job_id}", {
+    params: { path: { job_id: id } },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (data) return data;
+  if (response.status === 404) return null;
+  throw new Error(`GET /api/v1/jobs/${id} returned ${response.status}`);
 }
 
 export async function listCompanies(): Promise<CompanyFilter[]> {

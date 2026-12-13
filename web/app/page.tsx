@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { HealthStatus } from "./health-status";
 import styles from "./page.module.css";
@@ -22,6 +23,9 @@ export default function Home() {
     <main className={styles.main}>
       <h1>Resume matcher</h1>
       <p>Upload a resume, get ranked Canadian job postings. Coming soon.</p>
+      <p>
+        <Link href="/jobs">Browse jobs</Link>
+      </p>
       <Suspense fallback={<p role="status">API: checking…</p>}>
         <ApiStatus />
       </Suspense>

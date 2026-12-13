@@ -1,6 +1,23 @@
 import { describe, expect, test } from "vitest";
 
-import { hasFilters, jobsHref, parseJobsQuery, withoutCursor } from "./jobs-query";
+import { hasFilters, jobsHref, parseId, parseJobsQuery, withoutCursor } from "./jobs-query";
+
+describe("parseId", () => {
+  test.each([
+    ["1", 1],
+    ["42", 42],
+    ["2147483647", 2147483647],
+  ])("reads %s", (value, id) => {
+    expect(parseId(value)).toBe(id);
+  });
+
+  test.each([undefined, "", "0", "-3", "1.5", "abc", "12abc", "2147483648"])(
+    "rejects %s",
+    (value) => {
+      expect(parseId(value)).toBeNull();
+    },
+  );
+});
 
 describe("parseJobsQuery", () => {
   test("reads every filter and the cursor", () => {
