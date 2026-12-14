@@ -12,6 +12,7 @@ torch = { index = "pytorch-cpu" }
 
 [dependency-groups]
 dev = [
+    "fpdf2>=2.8",
     "httpx>=0.28",
     "pytest>=8",
     "ruff>=0.14",

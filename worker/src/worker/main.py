@@ -1,6 +1,7 @@
 """Worker entrypoint.
 
-    worker                                   # long-running process (the Compose service)
+    worker                                   # long-running RQ worker (the Compose service)
+    worker --burst                           # run queued resume jobs, then exit
     worker ingest-greenhouse                 # fetch every seeded board once, then exit
     worker ingest-greenhouse --token faire   # just these boards
     worker ingest-greenhouse --force         # ignore stored ETags (re-process everything)
@@ -8,19 +9,20 @@
     worker embed-jobs                        # split + embed open Canadian jobs that changed
     worker embed-jobs --force --limit 50     # rebuild (the first 50) regardless of hash
 
-The long-running process is a placeholder until build step 3 picks a queue library: it
-only stays alive so the container runs in Compose, and exits cleanly on SIGTERM.
+The long-running process is an RQ worker on the `resumes` queue (parse uploads, re-embed
+edits). It runs jobs in-process (SimpleWorker: no fork, so the model loads once and torch
+never forks) and stops after the current job on SIGTERM.
 """
 
 import argparse
 import logging
-import signal
 import sys
-import threading
 from pathlib import Path
 
+from rq import SimpleWorker
+
 from core.db import session_scope
-from core.settings import get_settings
+from core.resumes import redis_client, resume_queue
 from worker.greenhouse.client import GreenhouseClient
 from worker.greenhouse.ingest import ingest_boards, ingest_file
 from worker.greenhouse.seeds import DEFAULT_SEED_PATH, Board, load_boards
@@ -29,16 +31,15 @@ from worker.requirements.embed import embed_jobs
 log = logging.getLogger("worker")
 
 
-def run_forever() -> None:
-    stop = threading.Event()
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    signal.signal(signal.SIGINT, lambda *_: stop.set())
+def run_forever(burst: bool = False) -> None:
+    from worker.resumes.jobs import get_embedder
 
-    settings = get_settings()
-    log.info("worker started (redis=%s); no jobs yet", settings.redis_url)
-    while not stop.wait(timeout=60):
-        log.info("worker idle")
-    log.info("worker stopping")
+    # Load the model before taking jobs, so the first upload doesn't pay for it.
+    get_embedder().embed_queries(["warm up"])
+    conn = redis_client()
+    worker = SimpleWorker([resume_queue(conn)], connection=conn)
+    log.info("worker started on queue %s", worker.queue_names())
+    worker.work(burst=burst, logging_level="INFO")
 
 
 def ingest_greenhouse(args: argparse.Namespace) -> int:
@@ -124,6 +125,9 @@ def build_parser() -> argparse.ArgumentParser:
     em = sub.add_parser("embed-jobs", help="split and embed open Canadian jobs that changed")
     em.add_argument("--force", action="store_true", help="rebuild every eligible job")
     em.add_argument("--limit", type=int, help="process at most this many jobs")
+    parser.add_argument(
+        "--burst", action="store_true", help="run queued resume jobs, then exit (no subcommand)"
+    )
     return parser
 
 
@@ -135,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(ingest_greenhouse(args))
     if args.cmd == "embed-jobs":
         sys.exit(embed_jobs_cmd(args))
-    run_forever()
+    run_forever(burst=args.burst)
 
 
 if __name__ == "__main__":

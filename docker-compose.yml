@@ -24,6 +24,11 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Memory-only: no snapshots or append-only file, so queued resume files and parsed
+    # bullets are never written to disk. A Redis restart drops them (they expire in 1 h anyway).
+    # /data in RAM too, so not even a manual SAVE reaches disk.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs: ["/data"]
     ports: ["6379:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

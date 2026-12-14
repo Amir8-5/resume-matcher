@@ -1,6 +1,7 @@
 from fastapi import APIRouter, FastAPI
 
-from api import jobs
+from api import jobs, resumes
+from api.errors import ApiError, api_error_handler
 
 API_PREFIX = "/api/v1"
 
@@ -12,6 +13,8 @@ app = FastAPI(
     redoc_url=None,
 )
 
+app.add_exception_handler(ApiError, api_error_handler)
+
 router = APIRouter(prefix=API_PREFIX)
 
 
@@ -21,4 +24,5 @@ def healthz() -> dict[str, str]:
 
 
 router.include_router(jobs.router)
+router.include_router(resumes.router)
 app.include_router(router)
