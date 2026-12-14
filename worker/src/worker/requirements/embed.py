@@ -1,0 +1,155 @@
+"""Split jobs into requirement chunks, embed them, and store chunks + job vectors.
+
+A job is eligible when it is open, Canadian and English. An eligible job is (re)built
+when its content_hash differs from embedded_hash (or with force). Each batch is one
+transaction: old chunks are replaced, job_vector = normalized mean of the chunk vectors,
+embedded_hash = the content_hash the chunks came from. Jobs that are no longer eligible
+lose their chunks and vector, so search never returns them.
+"""
+
+import html
+import logging
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import delete, false, func, insert, or_, select, true, update
+from sqlalchemy.orm import Session
+
+from core.embedding import Embedder, normalized_mean
+from core.models import Job, JobChunk, RawPosting
+from worker.requirements.split import extract_requirements
+
+log = logging.getLogger(__name__)
+
+BATCH_JOBS = 64
+LANGUAGE = "en"
+
+
+@dataclass
+class EmbedStats:
+    embedded: int = 0
+    chunks: int = 0
+    no_requirements: int = 0
+    cleared: int = 0
+    skipped_language: int = 0
+
+
+def _eligible():
+    return (Job.status == "open") & (Job.is_canada == true()) & (Job.language == LANGUAGE)
+
+
+def content_html(payload: dict[str, Any] | None, description_text: str | None) -> str:
+    """The posting body as HTML: Greenhouse `content` is HTML-escaped once."""
+    if payload and payload.get("content"):
+        return html.unescape(payload["content"])
+    return html.escape(description_text or "")
+
+
+def clear_ineligible(session: Session) -> int:
+    """Drop chunks and vectors of jobs that are closed, not Canadian or not English."""
+    stale = select(Job.id).where(
+        ~func.coalesce(_eligible(), false()),
+        or_(Job.job_vector.is_not(None), Job.embedded_hash.is_not(None)),
+    )
+    ids = list(session.scalars(stale))
+    if ids:
+        session.execute(delete(JobChunk).where(JobChunk.job_id.in_(ids)))
+        session.execute(
+            update(Job).where(Job.id.in_(ids)).values(job_vector=None, embedded_hash=None)
+        )
+    return len(ids)
+
+
+def pending_job_ids(session: Session, *, force: bool, limit: int | None) -> list[int]:
+    stmt = select(Job.id).where(_eligible()).order_by(Job.id)
+    if not force:
+        stmt = stmt.where(Job.embedded_hash.is_distinct_from(Job.content_hash))
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return list(session.scalars(stmt))
+
+
+def embed_batch(session: Session, job_ids: list[int], embedder: Embedder, stats: EmbedStats):
+    rows = session.execute(
+        select(Job.id, Job.content_hash, Job.description_text, RawPosting.payload)
+        .outerjoin(
+            RawPosting,
+            (RawPosting.source == Job.source) & (RawPosting.external_id == Job.external_id),
+        )
+        .where(Job.id.in_(job_ids))
+    ).all()
+
+    reqs_by_job = {
+        row.id: extract_requirements(content_html(row.payload, row.description_text))
+        for row in rows
+    }
+    texts = [r.text for reqs in reqs_by_job.values() for r in reqs]
+    vectors = embedder.embed_passages(texts)
+
+    session.execute(delete(JobChunk).where(JobChunk.job_id.in_(job_ids)))
+    chunk_rows: list[dict[str, Any]] = []
+    offset = 0
+    for row in rows:
+        reqs = reqs_by_job[row.id]
+        job_vectors = vectors[offset : offset + len(reqs)]
+        offset += len(reqs)
+        chunk_rows.extend(
+            {
+                "job_id": row.id,
+                "position": i,
+                "text": r.text,
+                "kind": r.kind,
+                "weight": r.weight,
+                "embedding": v,
+            }
+            for i, (r, v) in enumerate(zip(reqs, job_vectors, strict=True))
+        )
+        if reqs:
+            job_vector = normalized_mean(job_vectors)
+            stats.embedded += 1
+        else:
+            job_vector = None
+            stats.no_requirements += 1
+            log.warning("job %d: no requirements found; it gets no vector", row.id)
+        session.execute(
+            update(Job)
+            .where(Job.id == row.id)
+            .values(job_vector=job_vector, embedded_hash=row.content_hash)
+        )
+    if chunk_rows:
+        session.execute(insert(JobChunk), chunk_rows)
+    stats.chunks += len(chunk_rows)
+
+
+def embed_jobs(
+    session_factory: Callable[[], AbstractContextManager[Session]],
+    embedder: Embedder,
+    *,
+    force: bool = False,
+    limit: int | None = None,
+    batch_size: int = BATCH_JOBS,
+) -> EmbedStats:
+    stats = EmbedStats()
+    with session_factory() as session:
+        stats.cleared = clear_ineligible(session)
+        stats.skipped_language = session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(Job.status == "open", Job.is_canada == true(), Job.language != LANGUAGE)
+        )
+        job_ids = pending_job_ids(session, force=force, limit=limit)
+    log.info(
+        "%d jobs to embed; cleared %d ineligible; skipping %d open Canadian non-English jobs",
+        len(job_ids),
+        stats.cleared,
+        stats.skipped_language,
+    )
+
+    for start in range(0, len(job_ids), batch_size):
+        batch = job_ids[start : start + batch_size]
+        with session_factory() as session:
+            embed_batch(session, batch, embedder, stats)
+        log.info("embedded %d/%d jobs", min(start + batch_size, len(job_ids)), len(job_ids))
+    return stats

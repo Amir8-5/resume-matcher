@@ -5,9 +5,17 @@ description = "Shared code for the api and worker: settings, DB access, VectorIn
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.14",
+    "pgvector>=0.4",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
     "sqlalchemy>=2.1",
+]
+
+[project.optional-dependencies]
+# Text embedding (torch is large): only the worker installs this extra.
+embed = [
+    "sentence-transformers>=5.1",
+    "torch>=2.9",
 ]
 
 [project.scripts]

@@ -1,15 +1,18 @@
 """ORM models. Postgres is the source of truth; columns for later build steps
-(seniority, track, vectors, parsed locations) arrive in their own migrations."""
+(seniority, track, parsed locations) arrive in their own migrations."""
 
 from datetime import datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Index,
+    Integer,
     MetaData,
     Text,
     UniqueConstraint,
@@ -31,6 +34,9 @@ NAMING_CONVENTION = {
 }
 
 JOB_STATUSES = ("open", "closed")
+CHUNK_KINDS = ("must", "nice")
+# e5-small-v2 output size; vectors are stored unit-length.
+VECTOR_DIM = 384
 
 
 class Base(DeclarativeBase):
@@ -113,5 +119,33 @@ class Job(Base):
     )
     status: Mapped[str] = mapped_column(Text, server_default="open")
     content_hash: Mapped[str] = mapped_column(Text)
+    # Normalized mean of the job's requirement vectors (stage 1 search unit).
+    job_vector: Mapped[list[float] | None] = mapped_column(Vector(VECTOR_DIM))
+    # content_hash the chunks and job_vector were built from; NULL = never embedded.
+    embedded_hash: Mapped[str | None] = mapped_column(Text)
 
     company: Mapped[Company] = relationship(back_populates="jobs")
+    chunks: Mapped[list["JobChunk"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class JobChunk(Base):
+    """One requirement bullet of a job, with its embedding (used by stage 2)."""
+
+    __tablename__ = "job_chunks"
+    __table_args__ = (
+        UniqueConstraint("job_id", "position"),
+        CheckConstraint("kind IN (" + ", ".join(f"'{k}'" for k in CHUNK_KINDS) + ")", name="kind"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    # Order within the posting, from 0.
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    weight: Mapped[float] = mapped_column(Float)
+    embedding: Mapped[list[float]] = mapped_column(Vector(VECTOR_DIM))
+
+    job: Mapped[Job] = relationship(back_populates="chunks")

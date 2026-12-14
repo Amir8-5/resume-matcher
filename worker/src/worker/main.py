@@ -5,6 +5,8 @@
     worker ingest-greenhouse --token faire   # just these boards
     worker ingest-greenhouse --force         # ignore stored ETags (re-process everything)
     worker ingest-greenhouse --token faire --from-file board.json   # no network
+    worker embed-jobs                        # split + embed open Canadian jobs that changed
+    worker embed-jobs --force --limit 50     # rebuild (the first 50) regardless of hash
 
 The long-running process is a placeholder until build step 3 picks a queue library: it
 only stays alive so the container runs in Compose, and exits cleanly on SIGTERM.
@@ -22,6 +24,7 @@ from core.settings import get_settings
 from worker.greenhouse.client import GreenhouseClient
 from worker.greenhouse.ingest import ingest_boards, ingest_file
 from worker.greenhouse.seeds import DEFAULT_SEED_PATH, Board, load_boards
+from worker.requirements.embed import embed_jobs
 
 log = logging.getLogger("worker")
 
@@ -81,6 +84,22 @@ def ingest_greenhouse(args: argparse.Namespace) -> int:
     return 1 if errors else 0
 
 
+def embed_jobs_cmd(args: argparse.Namespace) -> int:
+    from core.embedding import Embedder
+
+    stats = embed_jobs(session_scope, Embedder(), force=args.force, limit=args.limit)
+    log.info(
+        "done: %d jobs embedded (%d chunks), %d without requirements, %d cleared, "
+        "%d non-English skipped",
+        stats.embedded,
+        stats.chunks,
+        stats.no_requirements,
+        stats.cleared,
+        stats.skipped_language,
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="worker", description="Resume matcher worker.")
     sub = parser.add_subparsers(dest="cmd")
@@ -102,6 +121,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="load a saved board response instead of calling Greenhouse (needs one --token)",
     )
+    em = sub.add_parser("embed-jobs", help="split and embed open Canadian jobs that changed")
+    em.add_argument("--force", action="store_true", help="rebuild every eligible job")
+    em.add_argument("--limit", type=int, help="process at most this many jobs")
     return parser
 
 
@@ -111,6 +133,8 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     if args.cmd == "ingest-greenhouse":
         sys.exit(ingest_greenhouse(args))
+    if args.cmd == "embed-jobs":
+        sys.exit(embed_jobs_cmd(args))
     run_forever()
 
 

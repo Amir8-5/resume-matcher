@@ -9,7 +9,12 @@ COPY pyproject.toml uv.lock .python-version ./
 COPY core core
 COPY worker worker
 COPY api/pyproject.toml api/pyproject.toml
-RUN uv sync --frozen --no-dev --no-editable --package worker
+# The uv cache lives in a build cache mount, not in the image (torch alone is ~800 MB).
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable --package worker
 
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 HF_HOME=/app/hf
+# Bake the embedding model into the image, then never reach Hugging Face at runtime.
+RUN python -c "from core.embedding import Embedder; Embedder().embed_passages(['warm up'])"
+ENV HF_HUB_OFFLINE=1
 CMD ["worker"]

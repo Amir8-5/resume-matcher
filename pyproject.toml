@@ -1,6 +1,15 @@
 [tool.uv.workspace]
 members = ["core", "api", "worker"]
 
+# CPU-only torch wheels (the default Linux wheels pull in CUDA, ~5 GB).
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
 [dependency-groups]
 dev = [
     "httpx>=0.28",
