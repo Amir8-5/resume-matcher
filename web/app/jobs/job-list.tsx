@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
 import type { JobListItem } from "@/lib/api/jobs";
@@ -12,7 +13,11 @@ export type JobListProps = {
 
 export function JobList({ jobs, filtered }: JobListProps) {
   if (jobs.length === 0) {
-    return <p>{filtered ? "No jobs match these filters." : "No jobs found."}</p>;
+    return (
+      <p className={styles.emptyState}>
+        {filtered ? "No jobs match these filters." : "No jobs found."}
+      </p>
+    );
   }
   return (
     <ul className={styles.list}>
@@ -29,10 +34,13 @@ export function JobRow({ job }: { job: JobListItem }) {
     .join(" · ");
   return (
     <li className={styles.row}>
-      <Link href={`/jobs/${job.id}`} className={styles.title}>
-        {job.title}
-      </Link>
-      <p className={styles.meta}>{meta}</p>
+      <div className={styles.rowBody}>
+        <Link href={`/jobs/${job.id}`} className={styles.title}>
+          {job.title}
+        </Link>
+        <p className={styles.meta}>{meta}</p>
+      </div>
+      <ChevronRight size={18} strokeWidth={1.75} className={styles.rowChevron} aria-hidden="true" />
     </li>
   );
 }

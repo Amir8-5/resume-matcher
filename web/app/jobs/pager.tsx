@@ -1,3 +1,4 @@
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
 import styles from "./jobs.module.css";
@@ -14,10 +15,16 @@ export function Pager({ nextHref, firstHref }: PagerProps) {
   if (!nextHref && !firstHref) return null;
   return (
     <nav aria-label="Pagination" className={styles.pager}>
-      {firstHref && <Link href={firstHref}>← Back to first page</Link>}
+      {firstHref && (
+        <Link href={firstHref} className={styles.pagerLink}>
+          <ArrowLeft size={15} strokeWidth={1.75} aria-hidden="true" />
+          Back to first page
+        </Link>
+      )}
       {nextHref && (
-        <Link href={nextHref} className={styles.next}>
-          Next page →
+        <Link href={nextHref} className={`${styles.pagerLink} ${styles.next}`}>
+          Next page
+          <ArrowRight size={15} strokeWidth={1.75} aria-hidden="true" />
         </Link>
       )}
     </nav>
