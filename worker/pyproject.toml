@@ -5,7 +5,7 @@ description = "Background worker: resume parsing/embedding and nightly ingestion
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.12",
-    "core",
+    "core[embed]",
     "httpx>=0.28",
 ]
 

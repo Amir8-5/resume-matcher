@@ -60,7 +60,10 @@ services:
     build:
       context: .
       dockerfile: worker/Dockerfile
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      # Torch otherwise starts one thread per host core, which thrashes under the CPU limit.
+      OMP_NUM_THREADS: ${WORKER_THREADS:-1}
     # Keep parsing/ingestion from starving the api.
     cpus: ${WORKER_CPUS:-1.0}
     depends_on:
