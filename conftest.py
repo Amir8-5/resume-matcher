@@ -1,4 +1,5 @@
 """Shared pytest fixtures: a real Postgres test database, migrated once per run.
+Redis tests use database 15 of the Compose Redis (or TEST_REDIS_URL), flushed per test.
 
 The test DB is TEST_DATABASE_URL if set, otherwise DATABASE_URL's database with a
 `_test` suffix (e.g. resume_matcher_test on the Compose Postgres). It is wiped and
@@ -10,6 +11,8 @@ from collections.abc import Iterator
 
 import pytest
 from alembic import command
+from redis import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import URL
 from sqlalchemy.exc import OperationalError
@@ -75,3 +78,29 @@ def db_session(db_engine: Engine) -> Iterator[Session]:
         finally:
             session.close()
             outer.rollback()
+
+
+def test_redis_url() -> str:
+    """TEST_REDIS_URL, else the configured Redis on database 15 (flushed around each test)."""
+    explicit = os.environ.get("TEST_REDIS_URL")
+    if explicit:
+        return explicit
+    base = get_settings().redis_url.rsplit("/", 1)[0]
+    return f"{base}/15"
+
+
+@pytest.fixture
+def redis_conn() -> Iterator[Redis]:
+    conn = Redis.from_url(test_redis_url())
+    try:
+        conn.ping()
+    except RedisConnectionError as exc:
+        pytest.fail(
+            f"Can't reach Redis at {test_redis_url()} "
+            f"(start it with `docker compose up -d redis`): {exc}",
+            pytrace=False,
+        )
+    conn.flushdb()
+    yield conn
+    conn.flushdb()
+    conn.close()

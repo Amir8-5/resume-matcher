@@ -32,7 +32,7 @@ flowchart LR
 
 - **web** (`web/`): Next.js (App Router, TypeScript). It talks to the API server-side, using types generated from the API's OpenAPI spec (planned for M0.5).
 - **api** (`api/`): FastAPI. All routes live under `/api/v1`, and interactive docs are at `/api/v1/docs`.
-- **worker** (`worker/`): background jobs, namely resume parsing and embedding, and job ingestion. It runs in its own container with a CPU limit so heavy work can't starve the API. Ingestion runs as a one-off command for now. The long-running process is a placeholder until the job queue arrives.
+- **worker** (`worker/`): background jobs, namely resume parsing and embedding, and job ingestion. It runs in its own container with a CPU limit so heavy work can't starve the API. Ingestion runs as a one-off command for now. The long-running process is an [RQ](https://python-rq.org) worker that parses and embeds uploaded resumes from a Redis queue.
 - **core** (`core/`): Python code shared by the api and worker: settings, the SQLAlchemy models, database sessions and the Alembic migrations. Later it will also hold the `VectorIndex` interface and the embedding code.
 - **Postgres + pgvector** is the source of truth and keeps every vector, so any search index can be rebuilt from it. **Redis** holds queues, caches and sessions.
 - **Search goes only through `VectorIndex`** (`upsert`, `delete`, `search`). pgvector implements it now; the M1 C++ engine will implement the same interface without changes elsewhere.
@@ -99,6 +99,7 @@ docker compose up -d postgres redis   # databases only
 uv sync                               # Python deps for core, api, worker + dev tools
 uv run migrate                        # create or upgrade the schema
 uv run uvicorn api.main:app --reload  # API on http://localhost:8000
+uv run worker                         # resume worker (RQ); needed for uploads to finish
 ```
 
 In a second terminal:
@@ -119,7 +120,7 @@ The repo includes a dev container. Open it in GitHub Codespaces (**Code → Code
 
 ### Tests and checks
 
-Python tests run against a real Postgres. Start it first with `docker compose up -d postgres`; the tests create and reset their own `resume_matcher_test` database.
+Python tests run against a real Postgres and Redis. Start them first with `docker compose up -d postgres redis`; the tests create and reset their own `resume_matcher_test` database and use Redis database 15, which they flush.
 
 ```sh
 uv run pytest                                              # all Python tests
