@@ -17,6 +17,13 @@ def test_migrations_match_models(db_engine: Engine) -> None:
     assert diff == [], f"models and migrations differ; run `uv run migrate revision`: {diff}"
 
 
+def test_jobs_hnsw_index_exists(db_engine: Engine) -> None:
+    indexes = {idx["name"]: idx for idx in inspect(db_engine).get_indexes("jobs")}
+    assert "ix_jobs_job_vector_hnsw" in indexes
+    hnsw = indexes["ix_jobs_job_vector_hnsw"]
+    assert hnsw["dialect_options"]["postgresql_using"] == "hnsw"
+
+
 def test_downgrade_to_base_and_back(db_engine: Engine, db_url: URL) -> None:
     cfg = alembic_config(db_url.render_as_string(hide_password=False))
     command.downgrade(cfg, "base")

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import struct
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
@@ -227,6 +228,16 @@ class ResumeStore:
 
         raw = self.redis.hget(_key(resume_id), "vector")
         return np.frombuffer(raw, dtype=np.float32) if raw is not None else None
+
+    def resume_vector_list(self, resume_id: str) -> list[float] | None:
+        """The resume vector as plain floats — safe to call without numpy (api image)."""
+        raw = self.redis.hget(_key(resume_id), "vector")
+        if raw is None:
+            return None
+        if len(raw) % 4 != 0:
+            raise ValueError(f"corrupt resume vector byte length: {len(raw)}")
+        count = len(raw) // 4
+        return list(struct.unpack(f"<{count}f", raw))
 
     def expires_in(self, resume_id: str) -> int | None:
         ttl = self.redis.ttl(_key(resume_id))

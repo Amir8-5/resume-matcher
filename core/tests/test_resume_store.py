@@ -90,3 +90,17 @@ def test_save_can_drop_vectors_atomically(redis_conn):
     assert store.save(resume, expected_version=0, drop_vectors=[1]) == "ok"
 
     assert set(store.bullet_vectors(resume.id)) == {2}
+
+
+def test_resume_vector_list_round_trips_without_numpy(redis_conn):
+    store = ResumeStore(redis_conn)
+    resume = store.create("h")
+    assert store.resume_vector_list(resume.id) is None
+
+    vec = unit(3, 4, 0)
+    store.set_vectors(resume, {}, vec)
+
+    loaded = store.resume_vector_list(resume.id)
+    assert isinstance(loaded, list)
+    assert all(isinstance(x, float) for x in loaded)
+    assert np.allclose(loaded, vec)

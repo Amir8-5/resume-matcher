@@ -92,6 +92,15 @@ class Job(Base):
             text("posted_at DESC NULLS LAST"),
             text("id DESC"),
         ),
+        # Stage 1 ANN search over embedded jobs (pgvector 0.8.x iterative scan).
+        Index(
+            "ix_jobs_job_vector_hnsw",
+            "job_vector",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"job_vector": "vector_cosine_ops"},
+            postgresql_where=text("job_vector IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

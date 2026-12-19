@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from core.embedding import Embedder, normalized_mean
 from core.models import Job, JobChunk, RawPosting
+from core.vector_index import VectorIndex, VectorItem, get_vector_index
 from worker.requirements.split import extract_requirements
 
 log = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ def content_html(payload: dict[str, Any] | None, description_text: str | None) -
     return html.escape(description_text or "")
 
 
-def clear_ineligible(session: Session) -> int:
+def clear_ineligible(session: Session, index: VectorIndex | None = None) -> int:
     """Drop chunks and vectors of jobs that are closed, not Canadian or not English."""
     stale = select(Job.id).where(
         ~func.coalesce(_eligible(), false()),
@@ -55,10 +56,10 @@ def clear_ineligible(session: Session) -> int:
     )
     ids = list(session.scalars(stale))
     if ids:
+        vec_index = index if index is not None else get_vector_index(session)
         session.execute(delete(JobChunk).where(JobChunk.job_id.in_(ids)))
-        session.execute(
-            update(Job).where(Job.id.in_(ids)).values(job_vector=None, embedded_hash=None)
-        )
+        session.execute(update(Job).where(Job.id.in_(ids)).values(embedded_hash=None))
+        vec_index.delete(ids)
     return len(ids)
 
 
@@ -71,7 +72,14 @@ def pending_job_ids(session: Session, *, force: bool, limit: int | None) -> list
     return list(session.scalars(stmt))
 
 
-def embed_batch(session: Session, job_ids: list[int], embedder: Embedder, stats: EmbedStats):
+def embed_batch(
+    session: Session,
+    job_ids: list[int],
+    embedder: Embedder,
+    stats: EmbedStats,
+    index: VectorIndex | None = None,
+):
+    vec_index = index if index is not None else get_vector_index(session)
     rows = session.execute(
         select(Job.id, Job.content_hash, Job.description_text, RawPosting.payload)
         .outerjoin(
@@ -90,6 +98,8 @@ def embed_batch(session: Session, job_ids: list[int], embedder: Embedder, stats:
 
     session.execute(delete(JobChunk).where(JobChunk.job_id.in_(job_ids)))
     chunk_rows: list[dict[str, Any]] = []
+    upserts: list[VectorItem] = []
+    deletes: list[int] = []
     offset = 0
     for row in rows:
         reqs = reqs_by_job[row.id]
@@ -107,19 +117,19 @@ def embed_batch(session: Session, job_ids: list[int], embedder: Embedder, stats:
             for i, (r, v) in enumerate(zip(reqs, job_vectors, strict=True))
         )
         if reqs:
-            job_vector = normalized_mean(job_vectors)
+            upserts.append(VectorItem(job_id=row.id, vector=normalized_mean(job_vectors).tolist()))
             stats.embedded += 1
         else:
-            job_vector = None
+            deletes.append(row.id)
             stats.no_requirements += 1
             log.warning("job %d: no requirements found; it gets no vector", row.id)
-        session.execute(
-            update(Job)
-            .where(Job.id == row.id)
-            .values(job_vector=job_vector, embedded_hash=row.content_hash)
-        )
+        session.execute(update(Job).where(Job.id == row.id).values(embedded_hash=row.content_hash))
     if chunk_rows:
         session.execute(insert(JobChunk), chunk_rows)
+    if upserts:
+        vec_index.upsert(upserts)
+    if deletes:
+        vec_index.delete(deletes)
     stats.chunks += len(chunk_rows)
 
 
@@ -130,10 +140,11 @@ def embed_jobs(
     force: bool = False,
     limit: int | None = None,
     batch_size: int = BATCH_JOBS,
+    index_factory: Callable[[Session], VectorIndex] = get_vector_index,
 ) -> EmbedStats:
     stats = EmbedStats()
     with session_factory() as session:
-        stats.cleared = clear_ineligible(session)
+        stats.cleared = clear_ineligible(session, index=index_factory(session))
         stats.skipped_language = session.scalar(
             select(func.count())
             .select_from(Job)
@@ -150,6 +161,6 @@ def embed_jobs(
     for start in range(0, len(job_ids), batch_size):
         batch = job_ids[start : start + batch_size]
         with session_factory() as session:
-            embed_batch(session, batch, embedder, stats)
+            embed_batch(session, batch, embedder, stats, index=index_factory(session))
         log.info("embedded %d/%d jobs", min(start + batch_size, len(job_ids)), len(job_ids))
     return stats
