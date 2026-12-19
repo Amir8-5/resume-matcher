@@ -37,36 +37,29 @@ export default function Home() {
         </div>
       </section>
 
-      <section className={styles.pillars} aria-label="How it works">
-        <div className={styles.pillar}>
-          <span className={styles.pillarIndex} aria-hidden="true">
-            01
-          </span>
-          <h2 className={styles.pillarTitle}>Direct company boards</h2>
-          <p className={styles.pillarBody}>
-            Canadian openings pulled directly from public Greenhouse boards, each linking back to
-            the original posting.
-          </p>
-        </div>
-        <div className={styles.pillar}>
-          <span className={styles.pillarIndex} aria-hidden="true">
-            02
-          </span>
-          <h2 className={styles.pillarTitle}>Bullet-level evidence</h2>
-          <p className={styles.pillarBody}>
-            Every match pairs specific bullets from your resume with the requirements they address,
-            so rankings stay transparent.
-          </p>
-        </div>
-        <div className={styles.pillar}>
-          <span className={styles.pillarIndex} aria-hidden="true">
-            03
-          </span>
-          <h2 className={styles.pillarTitle}>Clear requirement gaps</h2>
-          <p className={styles.pillarBody}>
-            See what a posting asks for that your resume doesn&apos;t cover yet before you decide
-            where to apply.
-          </p>
+      <section className={styles.pillarsBand} aria-label="How it works">
+        <div className={styles.pillars}>
+          <div className={styles.pillar}>
+            <h2 className={styles.pillarTitle}>Direct company boards</h2>
+            <p className={styles.pillarBody}>
+              Canadian openings collected directly from public Greenhouse boards, each linking back
+              to the original listing.
+            </p>
+          </div>
+          <div className={styles.pillar}>
+            <h2 className={styles.pillarTitle}>Bullet-level evidence</h2>
+            <p className={styles.pillarBody}>
+              Every match pairs specific bullets from your resume with the requirements they
+              address, so rankings stay transparent.
+            </p>
+          </div>
+          <div className={styles.pillar}>
+            <h2 className={styles.pillarTitle}>Clear requirement gaps</h2>
+            <p className={styles.pillarBody}>
+              See what a posting asks for that your resume doesn&apos;t cover yet before you decide
+              where to apply.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -74,7 +67,10 @@ export default function Home() {
         <Suspense
           fallback={
             <p role="status" className={styles.status}>
-              <span className={`${styles.statusDot} ${styles.statusDotPending}`} aria-hidden="true" />
+              <span
+                className={`${styles.statusDot} ${styles.statusDotPending}`}
+                aria-hidden="true"
+              />
               API: checking…
             </p>
           }

@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
 
@@ -20,22 +19,14 @@ export function JobFilters({ companies, values }: JobFiltersProps) {
     <Form action="" key={jobsHref({ ...values, cursor: undefined })} className={styles.filters}>
       <label className={styles.field}>
         <span className={styles.fieldLabel}>Company</span>
-        <span className={styles.selectWrap}>
-          <select name="company" defaultValue={values.company?.toString() ?? ""}>
-            <option value="">All companies</option>
-            {companies.map((company) => (
-              <option key={company.id} value={company.id}>
-                {company.name} ({company.job_count})
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={16}
-            strokeWidth={1.75}
-            className={styles.selectChevron}
-            aria-hidden="true"
-          />
-        </span>
+        <select name="company" defaultValue={values.company?.toString() ?? ""}>
+          <option value="">All companies</option>
+          {companies.map((company) => (
+            <option key={company.id} value={company.id}>
+              {company.name} ({company.job_count})
+            </option>
+          ))}
+        </select>
       </label>
       <label className={styles.field}>
         <span className={styles.fieldLabel}>Location</span>

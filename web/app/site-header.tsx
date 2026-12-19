@@ -9,8 +9,7 @@ export function SiteHeader() {
     <header className={styles.header}>
       <div className={styles.headerInner}>
         <Link href="/" className={styles.brand}>
-          <span className={styles.brandMark} aria-hidden="true" />
-          <span>Resume matcher</span>
+          Resume matcher
         </Link>
         <Suspense fallback={<SiteNavLinks />}>
           <SiteNav />

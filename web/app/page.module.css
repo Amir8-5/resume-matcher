@@ -2,28 +2,29 @@
   width: 100%;
   max-width: var(--container-wide);
   margin: 0 auto;
-  padding: clamp(2.75rem, 7vw, 5.25rem) var(--space-5) var(--space-12);
+  padding: clamp(3.5rem, 8vw, 6rem) var(--gutter-desktop) var(--space-16);
   display: flex;
   flex-direction: column;
-  gap: clamp(2.5rem, 6vw, 4rem);
+  gap: clamp(3rem, 6vw, 4.5rem);
 }
 
 .hero {
-  max-width: 44rem;
+  max-width: 46rem;
 }
 
 .title {
+  font-family: var(--font-serif);
   font-size: var(--text-display);
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
-  color: var(--text);
+  font-weight: 400;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  color: var(--text-strong);
   text-wrap: balance;
 }
 
 .lead {
-  margin-top: var(--space-5);
-  max-width: 38rem;
+  margin-top: var(--space-6);
+  max-width: 39rem;
   font-size: var(--text-lg);
   line-height: var(--leading-normal);
   color: var(--text-secondary);
@@ -34,7 +35,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4) var(--space-5);
+  gap: var(--space-4) var(--space-6);
 }
 
 .primaryCta {
@@ -42,14 +43,13 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 2.875rem;
-  padding: 0 var(--space-6);
+  min-height: 3.125rem;
+  padding: 0 var(--space-8);
   background-color: var(--btn-primary-bg);
   color: var(--btn-primary-text);
   border-radius: var(--radius-pill);
-  font-size: var(--text-sm);
+  font-size: 0.9375rem;
   font-weight: 500;
-  letter-spacing: -0.01em;
   transition: background-color var(--transition-fast);
 }
 
@@ -62,36 +62,35 @@
   color: var(--text-muted);
 }
 
+.pillarsBand {
+  padding: clamp(1.75rem, 4vw, 3rem);
+  background-color: var(--surface);
+  border-radius: var(--radius-lg);
+}
+
 .pillars {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-8);
-  padding-top: var(--space-8);
-  border-top: 1px solid var(--border);
+  gap: var(--space-8) var(--space-10);
 }
 
 .pillar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-}
-
-.pillarIndex {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--accent-text);
-  letter-spacing: 0.04em;
+  gap: var(--space-3);
 }
 
 .pillarTitle {
-  font-size: var(--text-base);
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: var(--leading-snug);
   letter-spacing: -0.015em;
-  color: var(--text);
+  color: var(--text-strong);
 }
 
 .pillarBody {
-  font-size: var(--text-sm);
+  font-size: 0.9375rem;
   line-height: var(--leading-normal);
   color: var(--text-secondary);
 }
@@ -104,9 +103,9 @@
 .status {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
@@ -129,16 +128,16 @@
   background-color: var(--border-strong);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 820px) {
   .pillars {
     grid-template-columns: 1fr;
     gap: var(--space-6);
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .main {
-    padding-inline: var(--space-4);
+    padding: var(--space-12) var(--gutter-mobile) var(--space-12);
   }
 
   .primaryCta {
