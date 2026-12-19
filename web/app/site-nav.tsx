@@ -7,12 +7,21 @@ import styles from "./site-shell.module.css";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home" },
+  { href: "/upload", label: "Upload" },
   { href: "/jobs", label: "Jobs" },
 ] as const;
 
 function isActive(pathname: string | null, href: string): boolean {
   if (!pathname) return false;
   if (href === "/") return pathname === "/";
+  if (href === "/upload") {
+    return (
+      pathname === "/upload" ||
+      pathname.startsWith("/upload/") ||
+      pathname === "/resumes" ||
+      pathname.startsWith("/resumes/")
+    );
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 

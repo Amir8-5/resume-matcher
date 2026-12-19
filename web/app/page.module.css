@@ -57,9 +57,27 @@
   background-color: var(--btn-primary-hover);
 }
 
-.comingSoon {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
+.secondaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 3.125rem;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background-color: var(--bg);
+  color: var(--text-strong);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.secondaryCta:hover {
+  background-color: var(--surface);
+  border-color: var(--text-muted);
 }
 
 .pillarsBand {
@@ -140,7 +158,8 @@
     padding: var(--space-12) var(--gutter-mobile) var(--space-12);
   }
 
-  .primaryCta {
+  .primaryCta,
+  .secondaryCta {
     width: 100%;
   }
 }

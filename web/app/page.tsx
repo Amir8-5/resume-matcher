@@ -29,11 +29,13 @@ export default function Home() {
           fit each requirement and the gaps left uncovered.
         </p>
         <div className={styles.actions}>
-          <Link href="/jobs" className={styles.primaryCta}>
-            Browse jobs
+          <Link href="/upload" className={styles.primaryCta}>
+            Upload resume
             <ArrowRight size={17} strokeWidth={1.75} aria-hidden="true" />
           </Link>
-          <p className={styles.comingSoon}>Resume upload and matching are coming soon.</p>
+          <Link href="/jobs" className={styles.secondaryCta}>
+            Browse jobs
+          </Link>
         </div>
       </section>
 

@@ -11,6 +11,9 @@ export function SiteFooter() {
           <Link href="/" className={styles.footerLink}>
             Home
           </Link>
+          <Link href="/upload" className={styles.footerLink}>
+            Upload
+          </Link>
           <Link href="/jobs" className={styles.footerLink}>
             Jobs
           </Link>
