@@ -18,7 +18,7 @@ export function JobFilters({ companies, values }: JobFiltersProps) {
     // the URL's filters change (e.g. "Clear"), so the inputs show the new values.
     <Form action="" key={jobsHref({ ...values, cursor: undefined })} className={styles.filters}>
       <label className={styles.field}>
-        Company
+        <span className={styles.fieldLabel}>Company</span>
         <select name="company" defaultValue={values.company?.toString() ?? ""}>
           <option value="">All companies</option>
           {companies.map((company) => (
@@ -29,7 +29,7 @@ export function JobFilters({ companies, values }: JobFiltersProps) {
         </select>
       </label>
       <label className={styles.field}>
-        Location
+        <span className={styles.fieldLabel}>Location</span>
         <input
           type="text"
           name="location"
@@ -39,12 +39,18 @@ export function JobFilters({ companies, values }: JobFiltersProps) {
         />
       </label>
       <label className={styles.field}>
-        Posted after
+        <span className={styles.fieldLabel}>Posted after</span>
         <input type="date" name="posted_after" defaultValue={values.posted_after ?? ""} />
       </label>
       <div className={styles.actions}>
-        <button type="submit">Filter</button>
-        {hasFilters(values) && <Link href="/jobs">Clear</Link>}
+        <button type="submit" className={styles.filterButton}>
+          Filter
+        </button>
+        {hasFilters(values) && (
+          <Link href="/jobs" className={styles.clearLink}>
+            Clear
+          </Link>
+        )}
       </div>
     </Form>
   );

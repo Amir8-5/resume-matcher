@@ -1,3 +1,4 @@
+import { AlertCircle, ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,11 +22,20 @@ export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Pro
 export default function JobPage({ params }: PageProps<"/jobs/[id]">) {
   // The id is only known at request time, so the job streams in behind Suspense.
   return (
-    <main className={styles.main}>
+    <main id="main-content" className={styles.detailMain}>
       <p className={styles.back}>
-        <Link href="/jobs">← All jobs</Link>
+        <Link href="/jobs" className={styles.backLink}>
+          <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+          All jobs
+        </Link>
       </p>
-      <Suspense fallback={<p role="status">Loading job…</p>}>
+      <Suspense
+        fallback={
+          <p role="status" className={styles.loadingState}>
+            Loading job…
+          </p>
+        }
+      >
         <JobContent params={params} />
       </Suspense>
     </main>
@@ -42,7 +52,12 @@ async function JobContent({ params }: Pick<PageProps<"/jobs/[id]">, "params">) {
     job = await getJob(id);
   } catch (error) {
     console.error(`job page: API request for job ${id} failed`, error);
-    return <p role="alert">Couldn&apos;t load this job right now. Try again in a minute.</p>;
+    return (
+      <div role="alert" className={styles.alert}>
+        <AlertCircle size={18} strokeWidth={1.75} className={styles.alertIcon} aria-hidden="true" />
+        <p>Couldn&apos;t load this job right now. Try again in a minute.</p>
+      </div>
+    );
   }
   // Unknown and non-Canadian ids look the same: the API returns 404 for both.
   if (!job) notFound();

@@ -1,3 +1,4 @@
+import { AlertCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -18,9 +19,18 @@ export default function JobsPage({ searchParams }: PageProps<"/jobs">) {
   // The heading and the fallback are the static shell; the results depend on the URL,
   // so they stream in at request time.
   return (
-    <main className={styles.main}>
-      <h1>Jobs in Canada</h1>
-      <Suspense fallback={<p role="status">Loading jobs…</p>}>
+    <main id="main-content" className={styles.main}>
+      <header className={styles.pageHeader}>
+        <h1>Jobs in Canada</h1>
+        <p className={styles.pageLead}>Open roles across seeded Canadian company boards.</p>
+      </header>
+      <Suspense
+        fallback={
+          <p role="status" className={styles.loadingState}>
+            Loading jobs…
+          </p>
+        }
+      >
         <JobsResults searchParams={searchParams} />
       </Suspense>
     </main>
@@ -34,7 +44,12 @@ async function JobsResults({ searchParams }: Pick<PageProps<"/jobs">, "searchPar
     return null;
   });
   if (!result) {
-    return <p role="alert">Couldn&apos;t load jobs right now. Try again in a minute.</p>;
+    return (
+      <div role="alert" className={styles.alert}>
+        <AlertCircle size={18} strokeWidth={1.75} className={styles.alertIcon} aria-hidden="true" />
+        <p>Couldn&apos;t load jobs right now. Try again in a minute.</p>
+      </div>
+    );
   }
 
   const [companies, page] = result;
@@ -43,10 +58,13 @@ async function JobsResults({ searchParams }: Pick<PageProps<"/jobs">, "searchPar
     <>
       <JobFilters companies={companies} values={query} />
       {page.kind === "invalid-cursor" ? (
-        <p role="alert">
-          This page link is no longer valid.{" "}
-          <Link href={jobsHref(firstPage)}>Go to the first page</Link>.
-        </p>
+        <div role="alert" className={`${styles.alert} ${styles.alertWarning}`}>
+          <AlertCircle size={18} strokeWidth={1.75} className={styles.alertIcon} aria-hidden="true" />
+          <p>
+            This page link is no longer valid.{" "}
+            <Link href={jobsHref(firstPage)}>Go to the first page</Link>.
+          </p>
+        </div>
       ) : (
         <>
           <JobList jobs={page.items} filtered={hasFilters(query)} />
