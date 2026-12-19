@@ -135,6 +135,26 @@ export interface paths {
         patch: operations["edit_bullets_api_v1_resumes__resume_id__bullets_patch"];
         trace?: never;
     };
+    "/api/v1/resumes/{resume_id}/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Matches
+         * @description Rank open Canadian English jobs against the parsed resume via stage 1 vector search.
+         */
+        get: operations["list_matches_api_v1_resumes__resume_id__matches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -263,6 +283,30 @@ export interface components {
             items: components["schemas"]["JobListItem"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** MatchItem */
+        MatchItem: {
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /** Company Name */
+            company_name: string;
+            /** Location Raw */
+            location_raw: string | null;
+            /** Posted At */
+            posted_at: string | null;
+            /** Url */
+            url: string;
+            /** Score */
+            score: number;
+        };
+        /** MatchListResponse */
+        MatchListResponse: {
+            /** Resume Id */
+            resume_id: string;
+            /** Items */
+            items: components["schemas"]["MatchItem"][];
         };
         /** ResumeOut */
         ResumeOut: {
@@ -625,6 +669,60 @@ export interface operations {
                 };
             };
             /** @description Still parsing, failed, or edited meanwhile */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_matches_api_v1_resumes__resume_id__matches_get: {
+        parameters: {
+            query?: {
+                company?: number | null;
+                location?: string | null;
+                posted_after?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchListResponse"];
+                };
+            };
+            /** @description Unknown or expired resume */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resume is not ready yet */
             409: {
                 headers: {
                     [name: string]: unknown;

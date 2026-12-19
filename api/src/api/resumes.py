@@ -114,11 +114,14 @@ def to_out(resume: Resume, store: ResumeStore) -> ResumeOut:
     )
 
 
-def _load(store: ResumeStore, resume_id: str) -> Resume:
+def load_resume(store: ResumeStore, resume_id: str) -> Resume:
     resume = store.get(resume_id) if _ID.match(resume_id) else None
     if resume is None:
         raise _not_found()
     return resume
+
+
+_load = load_resume
 
 
 def _not_found() -> ApiError:

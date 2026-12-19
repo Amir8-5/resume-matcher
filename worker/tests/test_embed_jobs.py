@@ -178,3 +178,41 @@ def test_limit_and_batches(db_session, scope, board, model):
 
     assert embed_jobs(scope, Embedder(model=model), limit=2).embedded == 2
     assert embed_jobs(scope, Embedder(model=model), batch_size=2).embedded == 3
+
+
+def test_embed_jobs_routes_writes_through_vector_index(db_session, scope, board, model):
+    from core.vector_index import PgVectorIndex
+
+    upserted: list[int] = []
+    deleted: list[int] = []
+
+    class SpyIndex(PgVectorIndex):
+        def upsert(self, items):
+            upserted.extend(item.job_id for item in items)
+            super().upsert(items)
+
+        def delete(self, job_ids):
+            deleted.extend(job_ids)
+            super().delete(job_ids)
+
+    board(posting(1, POSTING), posting(2, "<p>Hi</p>"))
+    embed_jobs(scope, Embedder(model=model), index_factory=SpyIndex)
+
+    j1, j2 = job(db_session, 1), job(db_session, 2)
+    assert upserted == [j1.id]
+    assert deleted == [j2.id]
+
+    db_session.execute(update(Job).where(Job.id == j1.id).values(status="closed"))
+    embed_jobs(scope, Embedder(model=model), index_factory=SpyIndex)
+    assert j1.id in deleted
+
+    # Updating an already-embedded job so it has no requirements must also call delete.
+    board(posting(3, POSTING))
+    embed_jobs(scope, Embedder(model=model), index_factory=SpyIndex)
+    j3 = job(db_session, 3)
+    assert j3.id in upserted
+    board(posting(3, "<p>Hi</p>"))
+    embed_jobs(scope, Embedder(model=model), index_factory=SpyIndex)
+    assert j3.id in deleted
+    assert job(db_session, 3).job_vector is None
+    assert chunks(db_session, j3.id) == []

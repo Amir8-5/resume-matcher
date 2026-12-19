@@ -49,8 +49,10 @@ def make_job(db_session: Session, make_company: Callable[..., Company]) -> Calla
         title: str = "Software Engineer",
         location_raw: str | None = "Toronto, ON",
         is_canada: bool = True,
+        language: str | None = "en",
         status: str = "open",
         description_text: str | None = "We are hiring.",
+        job_vector: list[float] | None = None,
     ) -> Job:
         if company is None:
             if not default_company:
@@ -65,10 +67,12 @@ def make_job(db_session: Session, make_company: Callable[..., Company]) -> Calla
             url=f"https://example.com/jobs/{n}",
             location_raw=location_raw,
             is_canada=is_canada,
+            language=language,
             description_text=description_text,
             posted_at=posted_at,
             status=status,
             content_hash=f"hash-{n}",
+            job_vector=job_vector,
         )
         db_session.add(job)
         db_session.flush()
