@@ -11,11 +11,18 @@ Early development; the site is targeted for December 2026.
 | Milestone | What it delivers | State |
 |---|---|---|
 | Skeleton | Repo, Docker Compose stack, CI, health check | Done |
-| M0.5 | Greenhouse ingestion for a small set of companies, jobs API, simple jobs list and detail pages | In progress (database and ingestion done) |
-| M0 | Resume upload and parsing, embeddings, two-stage matching with explanations and gaps, accounts, alerts, deployment | Planned |
+| M0.5 | Greenhouse ingestion for a small set of companies, jobs API, simple jobs list and detail pages | Done |
+| M0 | Resume upload and parsing, embeddings, two-stage matching with explanations and gaps, accounts, alerts, deployment | In progress (upload, parsing, embeddings and first-stage search done in the API) |
 | M1 | C++ vector engine (separate repo) implementing the same `VectorIndex` interface | Planned |
 
-Right now the app boots end to end, and a one-off command loads about 6,000 postings from 26 company boards into Postgres, about 950 of them in Canada. The home page only reports whether the API is reachable: there's no jobs API, job pages or resume upload yet.
+What works today:
+
+- One command loads about 6,000 postings from 26 company boards into Postgres, about 950 of them in Canada.
+- `/jobs` lists the open Canadian postings with filters and pagination, and each job has a detail page.
+- A second command splits those postings into must-have and nice-to-have requirements and embeds them.
+- The API accepts a PDF or DOCX resume, parses it into bullets you can edit, embeds them, and returns jobs ranked by vector search. Resumes are kept in Redis only and expire after an hour.
+
+Not built yet: the reranking step, matched bullets and gaps, and the web pages for upload and matches. The screens under `/preview` show the planned design with sample data.
 
 ## Architecture
 
@@ -30,10 +37,10 @@ flowchart LR
     boards["Greenhouse<br/>job boards"] -->|ingestion| worker
 ```
 
-- **web** (`web/`): Next.js (App Router, TypeScript). It talks to the API server-side, using types generated from the API's OpenAPI spec (planned for M0.5).
+- **web** (`web/`): Next.js (App Router, TypeScript). It talks to the API server-side, using types generated from the API's OpenAPI spec.
 - **api** (`api/`): FastAPI. All routes live under `/api/v1`, and interactive docs are at `/api/v1/docs`.
 - **worker** (`worker/`): background jobs, namely resume parsing and embedding, and job ingestion. It runs in its own container with a CPU limit so heavy work can't starve the API. Ingestion runs as a one-off command for now. The long-running process is an [RQ](https://python-rq.org) worker that parses and embeds uploaded resumes from a Redis queue.
-- **core** (`core/`): Python code shared by the api and worker: settings, the SQLAlchemy models, database sessions and the Alembic migrations. Later it will also hold the `VectorIndex` interface and the embedding code.
+- **core** (`core/`): Python code shared by the api and worker: settings, the SQLAlchemy models, database sessions and the Alembic migrations. It also holds the `VectorIndex` interface, the embedding code and the Redis resume store.
 - **Postgres + pgvector** is the source of truth and keeps every vector, so any search index can be rebuilt from it. **Redis** holds queues, caches and sessions.
 - **Search goes only through `VectorIndex`** (`upsert`, `delete`, `search`). pgvector implements it now; the M1 C++ engine will implement the same interface without changes elsewhere.
 
@@ -89,6 +96,26 @@ docker compose run --rm worker worker ingest-greenhouse --force         # ignore
 ```
 
 Outside Docker, the same command is `uv run worker ingest-greenhouse`.
+
+### Embed the postings
+
+Matching needs embedded jobs. This splits each open Canadian posting written in English into requirements and embeds them with `e5-small-v2` on the CPU:
+
+```sh
+docker compose run --rm worker worker embed-jobs
+```
+
+Running it again only processes postings that changed. Add `--force` to rebuild all of them, or `--limit 50` to try a few first.
+
+### Try matching
+
+Upload a resume, then use the returned `id` to check its status and get matches. The [API docs](http://localhost:8000/api/v1/docs) list every option.
+
+```sh
+curl -F "file=@resume.pdf" http://localhost:8000/api/v1/resumes
+curl http://localhost:8000/api/v1/resumes/<id>           # wait for "ready"
+curl http://localhost:8000/api/v1/resumes/<id>/matches
+```
 
 ### Develop with hot reload
 
