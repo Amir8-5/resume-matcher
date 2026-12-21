@@ -12,7 +12,7 @@ Early development; the site is targeted for December 2026.
 |---|---|---|
 | Skeleton | Repo, Docker Compose stack, CI, health check | Done |
 | M0.5 | Greenhouse ingestion for a small set of companies, jobs API, simple jobs list and detail pages | Done |
-| M0 | Resume upload and parsing, embeddings, two-stage matching with explanations and gaps, accounts, alerts, deployment | In progress (upload, parsing, embeddings and first-stage search done in the API) |
+| M0 | Resume upload and parsing, embeddings, two-stage matching with explanations and gaps, accounts, alerts, deployment | In progress (upload, review and matching work; accounts, alerts and deployment to come) |
 | M1 | C++ vector engine (separate repo) implementing the same `VectorIndex` interface | Planned |
 
 What works today:
@@ -20,9 +20,11 @@ What works today:
 - One command loads about 6,000 postings from 26 company boards into Postgres, about 950 of them in Canada.
 - `/jobs` lists the open Canadian postings with filters and pagination, and each job has a detail page.
 - A second command splits those postings into must-have and nice-to-have requirements and embeds them.
-- The API accepts a PDF or DOCX resume, parses it into bullets you can edit, embeds them, and returns jobs ranked by vector search. Resumes are kept in Redis only and expire after an hour.
+- The API accepts a PDF or DOCX resume, parses it into bullets you can edit, embeds them, and ranks jobs in two stages: vector search, then how many of the required skills your resume shows and how well the job's level fits yours. Resumes are kept in Redis only and expire after an hour.
 
-Not built yet: the reranking step, matched bullets and gaps, and the web pages for upload and matches. The screens under `/preview` show the planned design with sample data.
+- The web app covers the same flow: upload, review your bullets and level, then see each match with the skills it shares with your resume and the ones that are missing.
+
+Not built yet: accounts and saved resumes, nightly refresh, alerts and deployment.
 
 ## Architecture
 
@@ -105,7 +107,7 @@ Matching needs embedded jobs. This splits each open Canadian posting written in 
 docker compose run --rm worker worker embed-jobs
 ```
 
-Running it again only processes postings that changed. Add `--force` to rebuild all of them, or `--limit 50` to try a few first.
+It also works out each job's level (intern to staff) from its title and the years of experience it asks for. Running it again only embeds postings that changed, and refreshes the levels. Add `--force` to rebuild all of them, or `--limit 50` to try a few first.
 
 ### Try matching
 

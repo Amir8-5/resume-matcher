@@ -15,6 +15,8 @@ export type EvidenceBullet = components["schemas"]["EvidenceBullet"];
 export type RequirementKind = MatchDetail["matched"][number]["kind"];
 export type CompanyFilter = components["schemas"]["CompanyFilter"];
 
+export type Level = NonNullable<Resume["level"]>;
+
 export type ResumeStatus = Resume["status"];
 export type ResumeSectionKind = ResumeBullet["section"];
 
@@ -114,6 +116,32 @@ export function formatExpiry(seconds: number | null): string | null {
   if (seconds < 60) return "Expires in less than a minute";
   const minutes = Math.ceil(seconds / 60);
   return minutes === 1 ? "Expires in about 1 minute" : `Expires in about ${minutes} minutes`;
+}
+
+export const LEVEL_OPTIONS: readonly { value: Level; label: string }[] = [
+  { value: "intern", label: "Intern" },
+  { value: "new_grad", label: "New grad" },
+  { value: "junior", label: "Junior" },
+  { value: "mid", label: "Mid" },
+  { value: "senior", label: "Senior" },
+  { value: "staff_plus", label: "Staff+ or manager" },
+];
+
+export function levelLabel(level: Level): string {
+  return LEVEL_OPTIONS.find((option) => option.value === level)?.label ?? level;
+}
+
+/** "Senior · asks for 5+ years · above your level"; null when the posting says nothing. */
+export function describeLevel(
+  item: Pick<MatchItem, "level" | "min_years" | "level_gap" | "missing_degree">,
+): string | null {
+  const parts = [
+    item.level && levelLabel(item.level),
+    item.min_years && `asks for ${item.min_years}+ ${item.min_years === 1 ? "year" : "years"}`,
+    item.level_gap && `${item.level_gap} your level`,
+    item.missing_degree && `for ${item.missing_degree === "phd" ? "PhD" : "Master's"} students`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export type SkillSummary = { count: string; caption: string; strong: boolean };

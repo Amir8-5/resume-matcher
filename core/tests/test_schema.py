@@ -76,3 +76,13 @@ def test_job_status_is_checked(db_session: Session) -> None:
     db_session.add(_job(_company(db_session), status="archived"))
     with pytest.raises(IntegrityError):
         db_session.flush()
+
+
+def test_job_level_is_checked(db_session: Session) -> None:
+    company = _company(db_session)
+    db_session.add(_job(company, "1", level="intern"))
+    db_session.add(_job(company, "2"))
+    db_session.flush()
+    db_session.add(_job(company, "3", level="wizard"))
+    with pytest.raises(IntegrityError):
+        db_session.flush()

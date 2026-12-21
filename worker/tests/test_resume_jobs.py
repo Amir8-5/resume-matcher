@@ -177,3 +177,25 @@ def test_a_job_that_times_out_marks_the_resume_failed(redis_conn, embedder, monk
     resume = store.get(resume.id)
     assert resume.status == "failed"
     assert "took too long" in resume.error
+
+
+def test_parse_estimates_the_level_and_edits_keep_it(store, embedder):
+    resume = store.create("h")
+    lines = [line.replace("BSc Computer Science 2026", "BSc, Expected May 2090") for line in LINES]
+
+    run_parse(store, embedder, resume.id, make_pdf(lines))
+
+    resume = store.get(resume.id)
+    assert (resume.level, resume.level_note, resume.degree) == (
+        "intern",
+        "graduating May 2090",
+        "bachelor",
+    )
+
+    apply_edits(resume, [BulletEdit(1, "experience", "Built a billing service in Rust")])
+    resume.status = "embedding"
+    store.save(resume, expected_version=0, drop_vectors=[1])
+    store.choose_level(resume.id, "junior")
+    run_reembed(store, embedder, resume.id, resume.version)
+    after = store.get(resume.id)
+    assert (after.status, after.level, after.detected_level) == ("ready", "junior", "intern")

@@ -6,6 +6,7 @@ File bytes arrive in the job payload and are never written anywhere.
 """
 
 import logging
+from datetime import UTC, datetime
 
 from redis import Redis
 from rq import get_current_job
@@ -14,7 +15,8 @@ from rq.timeouts import JobTimeoutException
 from core.embedding import Embedder, normalized_mean
 from core.resume_files import detect_type
 from core.resumes import Bullet, ResumeStore, redis_client
-from worker.resumes.parse import ResumeError, extract_lines, split_sections
+from worker.resumes.level import estimate_level
+from worker.resumes.parse import ResumeError, extract_lines, section_blocks, split_sections
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +57,8 @@ def run_parse(store: ResumeStore, embedder: Embedder, resume_id: str, data: byte
         file_type = detect_type(data)
         if file_type is None:
             raise ResumeError("unsupported_type", "Upload a PDF or Word (.docx) file.")
-        parsed = split_sections(extract_lines(data, file_type))
+        lines = extract_lines(data, file_type)
+        parsed = split_sections(lines)
         resume.bullets = [
             Bullet(i, p.section, p.text, p.entry) for i, p in enumerate(parsed, start=1)
         ]
@@ -64,6 +67,10 @@ def run_parse(store: ResumeStore, embedder: Embedder, resume_id: str, data: byte
                 "no_bullets",
                 "We couldn't find Experience, Projects or Skills sections in this resume.",
             )
+        estimate = estimate_level(section_blocks(lines), datetime.now(UTC).date())
+        resume.detected_level = estimate.level
+        resume.level_note = estimate.note
+        resume.degree = estimate.degree
         resume.status = "embedding"
         if store.save(resume, expected_version=0) != "ok":
             return

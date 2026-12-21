@@ -22,6 +22,9 @@ const SAMPLE_RESUME: Resume = {
   status: "ready",
   error: null,
   expires_in: 3500,
+  level: "intern",
+  detected_level: "intern",
+  level_note: "graduating May 2028",
   bullets: [
     {
       id: 1,
@@ -176,6 +179,65 @@ describe("ReviewFlow", () => {
     // With only an Education bullet left, Find matches should be disabled.
     const disabledBtn = screen.getByRole("button", { name: /Find matches/i }) as HTMLButtonElement;
     expect(disabledBtn.disabled).toBe(true);
+  });
+
+  test("shows the detected level, saves another one, and resets", async () => {
+    const respond = (resume: Resume) => new Response(JSON.stringify(resume), { status: 200 });
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(respond({ ...SAMPLE_RESUME, level: "junior" }))
+      .mockResolvedValueOnce(respond(SAMPLE_RESUME));
+    const checked = (name: string) =>
+      (screen.getByRole("radio", { name }) as HTMLInputElement).checked;
+
+    render(<ReviewFlow resumeId={SAMPLE_RESUME.id} initialResume={SAMPLE_RESUME} />);
+    expect(screen.getByText(/graduating May 2028/)).toBeDefined();
+    expect(checked("Intern")).toBe(true);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Junior" }));
+    expect(checked("Junior")).toBe(true);
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Reset to Intern" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      `/api/resumes/${SAMPLE_RESUME.id}/level`,
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ level: "junior" }) }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset to Intern" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Reset to/ })).toBeNull());
+    expect(checked("Intern")).toBe(true);
+    expect(fetchSpy).toHaveBeenLastCalledWith(
+      `/api/resumes/${SAMPLE_RESUME.id}/level`,
+      expect.objectContaining({ body: JSON.stringify({ level: null }) }),
+    );
+  });
+
+  test("goes back to the saved level when saving fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("offline"));
+    render(<ReviewFlow resumeId={SAMPLE_RESUME.id} initialResume={SAMPLE_RESUME} />);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Senior" }));
+
+    expect(await screen.findByRole("alert")).toBeDefined();
+    expect((screen.getByRole("radio", { name: "Intern" }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  test("asks for a level when none was detected", () => {
+    const unknown: Resume = {
+      ...SAMPLE_RESUME,
+      level: null,
+      detected_level: null,
+      level_note: null,
+    };
+    render(<ReviewFlow resumeId={unknown.id} initialResume={unknown} />);
+
+    expect(screen.getByText(/couldn't tell your level/)).toBeDefined();
+    for (const radio of screen.getAllByRole("radio")) {
+      expect((radio as HTMLInputElement).checked).toBe(false);
+    }
   });
 
   test("deletes resume after confirmation and navigates back to /upload", async () => {

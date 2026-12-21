@@ -474,13 +474,76 @@
         }
       }
     },
+    "/api/v1/resumes/{resume_id}/level": {
+      "patch": {
+        "tags": [
+          "resumes"
+        ],
+        "summary": "Set Level",
+        "description": "Choose the level to rank jobs for, or reset it to the detected one.",
+        "operationId": "set_level_api_v1_resumes__resume_id__level_patch",
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resume Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LevelPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumeOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/resumes/{resume_id}/matches": {
       "get": {
         "tags": [
           "matches"
         ],
         "summary": "List Matches",
-        "description": "Rank open Canadian English jobs by how well the resume covers their requirements.",
+        "description": "Rank open Canadian English jobs by covered requirements and fit with the resume's level.\n\nJobs at another level rank lower; they are never left out.",
         "operationId": "list_matches_api_v1_resumes__resume_id__matches_get",
         "parameters": [
           {
@@ -1091,6 +1154,35 @@
         ],
         "title": "JobListResponse"
       },
+      "LevelPatch": {
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "intern",
+                  "new_grad",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "staff_plus"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "null goes back to the detected level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level"
+        ],
+        "title": "LevelPatch"
+      },
       "MatchDetail": {
         "properties": {
           "resume_id": {
@@ -1209,6 +1301,67 @@
             ],
             "title": "Score"
           },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "intern",
+                  "new_grad",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "staff_plus"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "min_years": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Years"
+          },
+          "level_gap": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "above",
+                  "below"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Gap"
+          },
+          "missing_degree": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "bachelor",
+                  "master",
+                  "phd"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Degree"
+          },
           "must": {
             "$ref": "#/components/schemas/SkillCount"
           },
@@ -1232,6 +1385,10 @@
           "posted_at",
           "url",
           "score",
+          "level",
+          "min_years",
+          "level_gap",
+          "missing_degree",
           "must",
           "nice",
           "also_in"
@@ -1244,6 +1401,25 @@
             "type": "string",
             "title": "Resume Id"
           },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "intern",
+                  "new_grad",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "staff_plus"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/MatchItem"
@@ -1255,6 +1431,7 @@
         "type": "object",
         "required": [
           "resume_id",
+          "level",
           "items"
         ],
         "title": "MatchListResponse"
@@ -1320,6 +1497,55 @@
             "type": "array",
             "title": "Bullets"
           },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "intern",
+                  "new_grad",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "staff_plus"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "detected_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "intern",
+                  "new_grad",
+                  "junior",
+                  "mid",
+                  "senior",
+                  "staff_plus"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Level"
+          },
+          "level_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Note"
+          },
           "expires_in": {
             "anyOf": [
               {
@@ -1338,6 +1564,9 @@
           "status",
           "error",
           "bullets",
+          "level",
+          "detected_level",
+          "level_note",
           "expires_in"
         ],
         "title": "ResumeOut"

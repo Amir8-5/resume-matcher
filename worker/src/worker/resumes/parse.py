@@ -231,20 +231,23 @@ def _is_continuation(line: str, previous: str, longest: int) -> bool:
     return len(previous) >= 0.85 * longest and not previous.rstrip().endswith((".", "!", "?"))
 
 
-def split_sections(lines: list[str]) -> list[ParsedBullet]:
-    """Bullets in document order, each with its section and entry label."""
-    lines = [line.rstrip() for line in lines if line.strip()]
-    longest = max((len(line) for line in lines), default=0)
-
-    # Group lines by section first.
+def section_blocks(lines: list[str]) -> list[tuple[SectionKind, list[str]]]:
+    """The non-empty lines under each section header, in document order."""
     blocks: list[tuple[SectionKind, list[str]]] = []
-    for line in lines:
+    for line in (line.rstrip() for line in lines if line.strip()):
         kind = header_kind(line)
         if kind is not None:
             blocks.append((kind, []))
         elif blocks:
             blocks[-1][1].append(line)
         # Lines before the first header (name, contact) are dropped.
+    return blocks
+
+
+def split_sections(lines: list[str]) -> list[ParsedBullet]:
+    """Bullets in document order, each with its section and entry label."""
+    blocks = section_blocks(lines)
+    longest = max((len(line.rstrip()) for line in lines), default=0)
 
     bullets: list[ParsedBullet] = []
     for kind, block in blocks:

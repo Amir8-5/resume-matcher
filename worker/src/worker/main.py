@@ -6,7 +6,7 @@
     worker ingest-greenhouse --token faire   # just these boards
     worker ingest-greenhouse --force         # ignore stored ETags (re-process everything)
     worker ingest-greenhouse --token faire --from-file board.json   # no network
-    worker embed-jobs                        # split + embed open Canadian jobs that changed
+    worker embed-jobs                        # split + embed changed jobs, refresh all levels
     worker embed-jobs --force --limit 50     # rebuild (the first 50) regardless of hash
     worker build-centering                   # rebuild core's centering.json (from the repo root)
 
@@ -94,12 +94,13 @@ def embed_jobs_cmd(args: argparse.Namespace) -> int:
     stats = embed_jobs(session_scope, Embedder(), force=args.force, limit=args.limit)
     log.info(
         "done: %d jobs embedded (%d chunks), %d without requirements, %d cleared, "
-        "%d non-English skipped",
+        "%d non-English skipped, %d levels updated",
         stats.embedded,
         stats.chunks,
         stats.no_requirements,
         stats.cleared,
         stats.skipped_language,
+        stats.leveled,
     )
     return 0
 

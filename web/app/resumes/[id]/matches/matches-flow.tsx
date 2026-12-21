@@ -8,8 +8,11 @@ import { formatPostedDate } from "@/lib/format";
 import { LOCATION_MAX_LENGTH } from "@/lib/jobs-query";
 import {
   type CompanyFilter,
+  describeLevel,
   extractApiError,
   isWebUrl,
+  type Level,
+  levelLabel,
   type MatchItem,
   type MatchListResponse,
   postedAfterIsoDate,
@@ -25,6 +28,8 @@ export type MatchesFlowProps = {
   resumeId: string;
   initialItems: MatchItem[];
   companies: CompanyFilter[];
+  /** The level jobs are ranked for; null when unknown. */
+  level?: Level | null;
   initialNotReady?: boolean;
   initialError?: string | null;
   debounceMs?: number;
@@ -39,6 +44,7 @@ export function MatchesFlow({
   resumeId,
   initialItems,
   companies,
+  level = null,
   initialNotReady = false,
   initialError = null,
   debounceMs = 250,
@@ -151,6 +157,7 @@ export function MatchesFlow({
     items.find((item) => item.job_id === selectedId) ?? items[0] ?? null;
 
   const selectedSkills = selectedJob ? summarizeSkills(selectedJob) : null;
+  const selectedLevelText = selectedJob ? describeLevel(selectedJob) : null;
   const handleExpired = useCallback(() => setExpired(true), []);
   const handleNotReady = useCallback(() => setNotReady(true), []);
 
@@ -231,7 +238,11 @@ export function MatchesFlow({
         <div>
           <h1>Ranked matches</h1>
           <p className={styles.lead}>
-            Open Canadian English postings, ranked by how much of what they ask for your resume shows.
+            Open Canadian English postings, ranked by how much of what they ask for your resume shows
+            {level ? ` and how close they are to ${levelLabel(level)} level` : ""}.{" "}
+            <Link href={`/resumes/${encodedId}`} className={styles.inlineLink}>
+              {level ? "Change your level" : "Set your level to rank out-of-reach jobs lower"}
+            </Link>
           </p>
         </div>
         {!hideEmptyBecauseOfError && (
@@ -366,6 +377,7 @@ export function MatchesFlow({
                 const selected = selectedJob?.job_id === item.job_id;
                 const skills = summarizeSkills(item);
                 const posted = formatPostedDate(item.posted_at);
+                const levelText = describeLevel(item);
                 const meta = [item.company_name, item.location_raw, posted]
                   .filter(Boolean)
                   .join(" · ");
@@ -396,6 +408,7 @@ export function MatchesFlow({
                         )}
                       </div>
                       <span className={styles.matchRowMeta}>{meta}</span>
+                      {levelText && <span className={styles.matchRowMeta}>{levelText}</span>}
                     </button>
                   </li>
                 );
@@ -436,6 +449,9 @@ export function MatchesFlow({
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
+                      {selectedLevelText && (
+                        <p className={styles.matchDetailMeta}>{selectedLevelText}</p>
+                      )}
                       {selectedJob.also_in.length > 0 && (
                         <p className={styles.matchDetailMeta}>
                           Also posted in {selectedJob.also_in.join(" · ")}

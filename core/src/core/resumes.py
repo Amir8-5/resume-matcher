@@ -1,7 +1,8 @@
 """Anonymous resumes in Redis (build step 3; accounts and Postgres come in step 6).
 
 One Redis hash per resume, `resume:{id}`, expiring RESUME_TTL seconds after upload:
-- `meta`: JSON (status, error, sections, bullets, version);
+- `meta`: JSON (status, error, sections, bullets, version, detected level);
+- `level`: the level the user picked, if any;
 - `vec:{bullet_id}`: float32 bytes of an embedded bullet;
 - `vector`: float32 bytes of the resume vector (normalized mean of its bullet vectors).
 `resume-hash:{sha256}` points at the resume parsed from that file, so the same upload
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, Literal
 from redis import Redis
 from rq import Queue
 
+from core.levels import Degree, Level
 from core.settings import get_settings
 
 if TYPE_CHECKING:
@@ -69,9 +71,23 @@ class Resume:
     bullets: list[Bullet] = field(default_factory=list)
     # Bumped by every edit, so a re-embed job can tell it is stale.
     version: int = 0
+    # Read from the dates and titles in the file; None when it doesn't say enough.
+    detected_level: Level | None = None
+    # Why, in a few words: "graduating May 2028".
+    level_note: str | None = None
+    degree: Degree | None = None
+    # The user's own choice. Kept in its own Redis field, not in meta, so that a running
+    # parse or re-embed job, which writes meta back, can't undo it.
+    chosen_level: Level | None = None
+
+    @property
+    def level(self) -> Level | None:
+        return self.chosen_level or self.detected_level
 
     def to_json(self) -> str:
-        return json.dumps(asdict(self))
+        data = asdict(self)
+        del data["chosen_level"]
+        return json.dumps(data)
 
     @classmethod
     def from_json(cls, raw: str | bytes) -> Resume:
@@ -161,8 +177,16 @@ class ResumeStore:
         return resume
 
     def get(self, resume_id: str) -> Resume | None:
-        raw = self.redis.hget(_key(resume_id), "meta")
-        return Resume.from_json(raw) if raw is not None else None
+        raw, chosen = self.redis.hmget(_key(resume_id), "meta", "level")
+        if raw is None:
+            return None
+        resume = Resume.from_json(raw)
+        resume.chosen_level = chosen.decode() if chosen else None  # type: ignore[assignment]
+        return resume
+
+    def choose_level(self, resume_id: str, level: Level | None) -> WriteResult:
+        """Remember the level the user picked; None goes back to the detected one."""
+        return self._write(resume_id, {"level": level or ""}, None)
 
     def find_by_hash(self, file_hash: str) -> Resume | None:
         resume_id = self.redis.get(_hash_key(file_hash))
