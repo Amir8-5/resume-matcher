@@ -10,6 +10,9 @@ export type BulletInput = components["schemas"]["BulletIn"];
 export type UploadAccepted = components["schemas"]["UploadAccepted"];
 export type MatchItem = components["schemas"]["MatchItem"];
 export type MatchListResponse = components["schemas"]["MatchListResponse"];
+export type MatchDetail = components["schemas"]["MatchDetail"];
+export type EvidenceBullet = components["schemas"]["EvidenceBullet"];
+export type RequirementKind = MatchDetail["matched"][number]["kind"];
 export type CompanyFilter = components["schemas"]["CompanyFilter"];
 
 export type ResumeStatus = Resume["status"];
@@ -113,9 +116,18 @@ export function formatExpiry(seconds: number | null): string | null {
   return minutes === 1 ? "Expires in about 1 minute" : `Expires in about ${minutes} minutes`;
 }
 
-export function formatMatchPercent(score: number): number {
-  if (!Number.isFinite(score)) return 0;
-  return Math.round(Math.max(0, Math.min(1, score)) * 100);
+export type SkillSummary = { count: string; caption: string; strong: boolean };
+
+/** How many named skills the resume shows; null when the posting names none. */
+export function summarizeSkills(item: Pick<MatchItem, "must" | "nice">): SkillSummary | null {
+  const useMust = item.must.total > 0;
+  const { covered, total } = useMust ? item.must : item.nice;
+  if (total === 0) return null;
+  return {
+    count: `${covered} of ${total}`,
+    caption: useMust ? "must-have skills" : "nice-to-have skills",
+    strong: useMust && covered / total >= 0.75,
+  };
 }
 
 /** ISO YYYY-MM-DD cutoff N days before `now` (UTC). Call only in client handlers or after Suspense. */

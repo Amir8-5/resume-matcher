@@ -73,6 +73,7 @@ source = { editable = "api" }
 dependencies = [
     { name = "core" },
     { name = "fastapi" },
+    { name = "numpy" },
     { name = "python-multipart" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -81,6 +82,7 @@ dependencies = [
 requires-dist = [
     { name = "core", editable = "core" },
     { name = "fastapi", specifier = ">=0.120" },
+    { name = "numpy", specifier = ">=2.1" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]

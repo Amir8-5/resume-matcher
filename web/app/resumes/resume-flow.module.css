@@ -984,26 +984,147 @@
   gap: var(--space-3);
 }
 
-.stageNoteCard {
-  padding: var(--space-5);
-  background-color: var(--surface-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+.detailSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.detailSectionHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.detailSectionHeading h3 {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--text-strong);
+}
+
+.pairList,
+.gapList {
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.pairCard {
+  padding: var(--space-5) 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pairRequirementRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.pairLabel {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.pairRequirement {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: var(--leading-snug);
+  color: var(--text-strong);
+}
+
+.priorityTag {
+  flex-shrink: 0;
+  padding: 0.2rem 0.625rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.priorityMust {
+  background-color: var(--accent-surface);
+  color: var(--accent-text);
+}
+
+.priorityNice {
+  background-color: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.pairBulletBox {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--border-strong);
+}
+
+.pairBullet {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.gapCard {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
-.stageNoteTitle {
-  font-family: var(--font-serif);
-  font-size: 1.125rem;
-  font-weight: 500;
+.gapTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.gapSummary {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: 0.9375rem;
+  font-weight: 600;
   color: var(--text-strong);
 }
 
-.stageNoteBody {
+.gapIcon {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  color: var(--danger-text);
+}
+
+.gapRequirement {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  line-height: var(--leading-snug);
+}
+
+.pairShows {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--accent-text);
+}
+
+.sectionNote {
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.otherRequirements summary {
+  cursor: pointer;
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
   color: var(--text-secondary);
 }
 

@@ -144,9 +144,29 @@ export interface paths {
         };
         /**
          * List Matches
-         * @description Rank open Canadian English jobs against the parsed resume via stage 1 vector search.
+         * @description Rank open Canadian English jobs by how well the resume covers their requirements.
          */
         get: operations["list_matches_api_v1_resumes__resume_id__matches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resumes/{resume_id}/matches/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Match
+         * @description Every requirement of one job: what the resume shows, what's missing, what's unclear.
+         */
+        get: operations["get_match_api_v1_resumes__resume_id__matches__job_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -230,6 +250,18 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
         };
+        /** EvidenceBullet */
+        EvidenceBullet: {
+            /**
+             * Section
+             * @enum {string}
+             */
+            section: "experience" | "projects" | "skills" | "education" | "summary" | "other";
+            /** Entry */
+            entry: string | null;
+            /** Text */
+            text: string;
+        };
         /** FiltersResponse */
         FiltersResponse: {
             /** Companies */
@@ -284,6 +316,25 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** MatchDetail */
+        MatchDetail: {
+            /** Resume Id */
+            resume_id: string;
+            /** Job Id */
+            job_id: number;
+            must: components["schemas"]["SkillCount"];
+            nice: components["schemas"]["SkillCount"];
+            /** Matched */
+            matched: components["schemas"]["SkillMatch"][];
+            /** Possible */
+            possible: components["schemas"]["PossibleMatch"][];
+            /** Gaps */
+            gaps: components["schemas"]["SkillGap"][];
+            /** Unclear */
+            unclear: components["schemas"]["UnclearRequirement"][];
+            /** Not Assessed */
+            not_assessed: components["schemas"]["UnassessedRequirement"][];
+        };
         /** MatchItem */
         MatchItem: {
             /** Job Id */
@@ -299,7 +350,11 @@ export interface components {
             /** Url */
             url: string;
             /** Score */
-            score: number;
+            score: number | null;
+            must: components["schemas"]["SkillCount"];
+            nice: components["schemas"]["SkillCount"];
+            /** Also In */
+            also_in: string[];
         };
         /** MatchListResponse */
         MatchListResponse: {
@@ -307,6 +362,17 @@ export interface components {
             resume_id: string;
             /** Items */
             items: components["schemas"]["MatchItem"][];
+        };
+        /** PossibleMatch */
+        PossibleMatch: {
+            /** Requirement */
+            requirement: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "must" | "nice";
+            bullet: components["schemas"]["EvidenceBullet"];
         };
         /** ResumeOut */
         ResumeOut: {
@@ -323,6 +389,68 @@ export interface components {
             bullets: components["schemas"]["BulletOut"][];
             /** Expires In */
             expires_in: number | null;
+        };
+        /**
+         * SkillCount
+         * @description Requirements that name a skill: how many the resume shows, out of how many.
+         */
+        SkillCount: {
+            /** Covered */
+            covered: number;
+            /** Total */
+            total: number;
+        };
+        /** SkillGap */
+        SkillGap: {
+            /** Requirement */
+            requirement: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "must" | "nice";
+            /** Skills */
+            skills: string[];
+        };
+        /** SkillMatch */
+        SkillMatch: {
+            /** Requirement */
+            requirement: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "must" | "nice";
+            /** Skills */
+            skills: string[];
+            bullet: components["schemas"]["EvidenceBullet"];
+            /** Years Not Checked */
+            years_not_checked: boolean;
+        };
+        /** UnassessedRequirement */
+        UnassessedRequirement: {
+            /** Requirement */
+            requirement: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "must" | "nice";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "degree" | "years" | "travel";
+        };
+        /** UnclearRequirement */
+        UnclearRequirement: {
+            /** Requirement */
+            requirement: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "must" | "nice";
         };
         /** UploadAccepted */
         UploadAccepted: {
@@ -714,6 +842,56 @@ export interface operations {
                 };
             };
             /** @description Unknown or expired resume */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Resume is not ready yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_match_api_v1_resumes__resume_id__matches__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchDetail"];
+                };
+            };
+            /** @description Unknown or expired resume, or closed job */
             404: {
                 headers: {
                     [name: string]: unknown;

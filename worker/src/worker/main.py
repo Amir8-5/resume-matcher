@@ -8,6 +8,7 @@
     worker ingest-greenhouse --token faire --from-file board.json   # no network
     worker embed-jobs                        # split + embed open Canadian jobs that changed
     worker embed-jobs --force --limit 50     # rebuild (the first 50) regardless of hash
+    worker build-centering                   # rebuild core's centering.json (from the repo root)
 
 The long-running process is an RQ worker on the `resumes` queue (parse uploads, re-embed
 edits). It runs jobs in-process (SimpleWorker: no fork, so the model loads once and torch
@@ -23,6 +24,8 @@ from rq import SimpleWorker
 
 from core.db import session_scope
 from core.resumes import redis_client, resume_queue
+from worker.coverage.centering import DEFAULT_PATH as CENTERING_PATH
+from worker.coverage.centering import build_centering
 from worker.greenhouse.client import GreenhouseClient
 from worker.greenhouse.ingest import ingest_boards, ingest_file
 from worker.greenhouse.seeds import DEFAULT_SEED_PATH, Board, load_boards
@@ -101,6 +104,15 @@ def embed_jobs_cmd(args: argparse.Namespace) -> int:
     return 0
 
 
+def build_centering_cmd(args: argparse.Namespace) -> int:
+    from core.embedding import Embedder
+
+    with session_scope() as session:
+        count = build_centering(session, Embedder(), args.out)
+    log.info("wrote %s from %d distinct requirements", args.out, count)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="worker", description="Resume matcher worker.")
     sub = parser.add_subparsers(dest="cmd")
@@ -125,6 +137,8 @@ def build_parser() -> argparse.ArgumentParser:
     em = sub.add_parser("embed-jobs", help="split and embed open Canadian jobs that changed")
     em.add_argument("--force", action="store_true", help="rebuild every eligible job")
     em.add_argument("--limit", type=int, help="process at most this many jobs")
+    ce = sub.add_parser("build-centering", help="rebuild the mean vectors used by match scoring")
+    ce.add_argument("--out", type=Path, default=CENTERING_PATH, help="file to write")
     parser.add_argument(
         "--burst", action="store_true", help="run queued resume jobs, then exit (no subcommand)"
     )
@@ -139,6 +153,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(ingest_greenhouse(args))
     if args.cmd == "embed-jobs":
         sys.exit(embed_jobs_cmd(args))
+    if args.cmd == "build-centering":
+        sys.exit(build_centering_cmd(args))
     run_forever(burst=args.burst)
 
 
