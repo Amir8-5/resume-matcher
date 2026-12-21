@@ -1,13 +1,15 @@
-"""Resume-to-job matches (build steps 4 and 5a).
+"""Resume-to-job matches (build steps 4 and 5).
 
-Stage 1 finds the nearest jobs through `VectorIndex`, with optional filters. Stage 2
-(`core.coverage`) compares every requirement of those jobs with the resume's bullets and
-reranks them. Seniority fit joins the score in step 5b.
+Stage 1 finds the nearest jobs through `VectorIndex`, with optional filters: the nearest
+overall, plus the nearest at the resume's level. Most postings are senior, so without the
+second search nearly all internships would be cut before they were scored. Stage 2
+(`core.coverage`) compares every requirement of those jobs with the resume's bullets, and
+the result is scaled by how well the levels fit (`core.levels`).
 """
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Annotated, Literal
 
@@ -22,6 +24,16 @@ from api.errors import ApiError, ErrorResponse
 from api.resumes import get_redis, load_resume
 from core.coverage import Coverage, Judgement, Reason, Requirement, ResumeProfile, score_job
 from core.db import iter_session
+from core.levels import (
+    DEGREE_FACTOR,
+    Degree,
+    Level,
+    LevelGap,
+    level_fit,
+    level_gap,
+    missing_degree,
+    near_levels,
+)
 from core.models import Company, Job, JobChunk
 from core.resumes import Resume, ResumeStore, SectionKind
 from core.vector_index import SearchFilters, SearchHit, VectorIndex, get_vector_index
@@ -31,7 +43,7 @@ router = APIRouter(prefix="/resumes", tags=["matches"])
 SessionDep = Annotated[Session, Depends(iter_session)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
 MAX_BIGINT = (1 << 63) - 1
-# How many of the nearest jobs stage 2 reranks.
+# How many of the nearest jobs stage 2 reranks, overall and again at the resume's level.
 CANDIDATES = 200
 
 
@@ -61,6 +73,13 @@ class MatchItem(BaseModel):
     url: str
     # For ordering only; None when the posting has no requirement to compare.
     score: float | None
+    # None when the posting doesn't say.
+    level: Level | None
+    min_years: float | None
+    # Set when the job is clearly above or below the resume's level.
+    level_gap: LevelGap | None
+    # The degree a student role asks for beyond the resume's.
+    missing_degree: Degree | None
     must: SkillCount
     nice: SkillCount
     # Locations of identical postings that were folded into this one.
@@ -69,6 +88,8 @@ class MatchItem(BaseModel):
 
 class MatchListResponse(BaseModel):
     resume_id: str
+    # The level jobs were ranked for; None when unknown.
+    level: Level | None
     items: list[MatchItem]
 
 
@@ -184,6 +205,18 @@ def _count(coverage: Coverage, kind: RequirementKind) -> SkillCount:
 NOTHING = Coverage((), None)
 
 
+def _candidates(
+    index: VectorIndex, vector: list[float], filters: SearchFilters, level: Level | None
+) -> list[SearchHit]:
+    hits = index.search(vector, k=CANDIDATES, filters=filters)
+    if level is not None:
+        near = replace(filters, levels=near_levels(level))
+        seen = {hit.job_id for hit in hits}
+        extra = index.search(vector, k=CANDIDATES, filters=near)
+        hits = hits + [hit for hit in extra if hit.job_id not in seen]
+    return hits
+
+
 @router.get(
     "/{resume_id}/matches",
     response_model=MatchListResponse,
@@ -202,13 +235,15 @@ def list_matches(
     posted_after: date | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
 ) -> MatchListResponse:
-    """Rank open Canadian English jobs by how well the resume covers their requirements."""
+    """Rank open Canadian English jobs by covered requirements and fit with the resume's level.
+
+    Jobs at another level rank lower; they are never left out."""
     store = ResumeStore(redis)
     resume = _ready_resume(store, resume_id)
 
     vector = store.resume_vector_list(resume.id)
     if vector is None:
-        return MatchListResponse(resume_id=resume.id, items=[])
+        return MatchListResponse(resume_id=resume.id, level=resume.level, items=[])
 
     normalized_location = location.strip() if location is not None else None
     filters = SearchFilters(
@@ -216,9 +251,9 @@ def list_matches(
         location=normalized_location or None,
         posted_after=posted_after,
     )
-    hits = index.search(vector, k=CANDIDATES, filters=filters)
+    hits = _candidates(index, vector, filters, resume.level)
     if not hits:
-        return MatchListResponse(resume_id=resume.id, items=[])
+        return MatchListResponse(resume_id=resume.id, level=resume.level, items=[])
 
     # Project only the columns needed for MatchItem (skip job_vector and description_text),
     # and re-check eligibility so a stale external index (M1) never leaks closed jobs.
@@ -231,6 +266,8 @@ def list_matches(
             Job.location_raw,
             Job.posted_at,
             Job.url,
+            Job.level,
+            Job.min_years,
         )
         .join(Company, Company.id == Job.company_id)
         .where(
@@ -246,8 +283,24 @@ def list_matches(
     profile = ResumeProfile(resume.bullets, store.bullet_vectors(resume.id))
     coverage = _score_jobs(profile, requirements)
 
+    degree_gaps = {
+        row.id: missing_degree(
+            resume.degree,
+            row.level,
+            row.title,
+            [r.text for r in requirements[row.id].requirements if r.kind == "must"],
+        )
+        for row in rows
+    }
+    scores: dict[int, float] = {}
+    for row in rows:
+        covered = coverage.get(row.id, NOTHING).score
+        if covered is not None:
+            factor = DEGREE_FACTOR if degree_gaps[row.id] else 1.0
+            scores[row.id] = covered * level_fit(resume.level, row.level) * factor
+
     def rank(hit: SearchHit) -> tuple[bool, float, float, int]:
-        score = coverage.get(hit.job_id, NOTHING).score
+        score = scores.get(hit.job_id)
         return (score is None, -(score or 0.0), -hit.score, hit.job_id)
 
     items: list[MatchItem] = []
@@ -271,14 +324,18 @@ def list_matches(
             location_raw=row.location_raw,
             posted_at=row.posted_at,
             url=row.url,
-            score=found.score,
+            score=scores.get(row.id),
+            level=row.level,
+            min_years=row.min_years,
+            level_gap=level_gap(resume.level, row.level),
+            missing_degree=degree_gaps[row.id],
             must=_count(found, "must"),
             nice=_count(found, "nice"),
             also_in=[],
         )
         seen[key] = item
         items.append(item)
-    return MatchListResponse(resume_id=resume.id, items=items[:limit])
+    return MatchListResponse(resume_id=resume.id, level=resume.level, items=items[:limit])
 
 
 def _evidence(judgement: Judgement) -> EvidenceBullet:

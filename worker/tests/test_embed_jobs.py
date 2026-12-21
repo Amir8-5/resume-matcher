@@ -216,3 +216,23 @@ def test_embed_jobs_routes_writes_through_vector_index(db_session, scope, board,
     assert j3.id in deleted
     assert job(db_session, 3).job_vector is None
     assert chunks(db_session, j3.id) == []
+
+
+def test_levels_are_stored_and_refreshed_without_embedding_again(db_session, scope, board, model):
+    intern = posting(2, POSTING)
+    intern["title"] = "Software Engineer Intern"
+    french = posting(3, POSTING, language="fr")
+    board(posting(1, POSTING), intern, french)
+
+    assert embed_jobs(scope, Embedder(model=model)).leveled == 2
+    assert (job(db_session, 1).level, job(db_session, 1).min_years) == ("mid", 3)
+    assert (job(db_session, 2).level, job(db_session, 2).min_years) == ("intern", None)
+    assert job(db_session, 3).level is None
+
+    # As after a change to the rules: no model work, only the stale level is rewritten.
+    db_session.execute(update(Job).where(Job.external_id == "1").values(level="senior"))
+    model.texts.clear()
+    assert embed_jobs(scope, Embedder(model=model)).leveled == 1
+    db_session.expire_all()
+    assert job(db_session, 1).level == "mid"
+    assert model.texts == []

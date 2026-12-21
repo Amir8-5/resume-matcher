@@ -10,6 +10,9 @@ import {
   extractApiError,
   formatExpiry,
   groupBulletsBySection,
+  type Level,
+  LEVEL_OPTIONS,
+  levelLabel,
   MAX_BULLET_CHARS,
   MAX_BULLETS,
   MAX_ENTRY_CHARS,
@@ -62,6 +65,8 @@ export function ReviewFlow({
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pollNonce, setPollNonce] = useState(0);
+  // The level being saved, shown as selected until the server answers.
+  const [pendingLevel, setPendingLevel] = useState<Level | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draftText, setDraftText] = useState("");
@@ -217,16 +222,16 @@ export function ReviewFlow({
     }
   }
 
-  async function commitBullets(nextBullets: BulletInput[]): Promise<boolean> {
+  async function patchResume(path: "bullets" | "level", body: object): Promise<boolean> {
     if (saving || deleting) return false;
     mutationSeqRef.current += 1;
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch(`/api/resumes/${encodedId}/bullets`, {
+      const response = await fetch(`/api/resumes/${encodedId}/${path}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bullets: nextBullets }),
+        body: JSON.stringify(body),
       });
       let payload: unknown = null;
       try {
@@ -246,7 +251,7 @@ export function ReviewFlow({
         return true;
       }
       if (response.ok) {
-        setError("The server returned an unexpected response. Refresh to see the latest bullets.");
+        setError("The server returned an unexpected response. Refresh to see the latest version.");
         return false;
       }
       const apiErr = extractApiError(payload, "Couldn't save your changes.");
@@ -256,11 +261,22 @@ export function ReviewFlow({
       }
       return false;
     } catch {
-      setError("Couldn't reach the resume service to save your edits. Try again.");
+      setError("Couldn't reach the resume service to save your changes. Try again.");
       return false;
     } finally {
       setSaving(false);
     }
+  }
+
+  function commitBullets(nextBullets: BulletInput[]): Promise<boolean> {
+    return patchResume("bullets", { bullets: nextBullets });
+  }
+
+  async function chooseLevel(level: Level | null) {
+    if (saving || deleting) return;
+    setPendingLevel(level ?? resume?.detected_level ?? null);
+    await patchResume("level", { level });
+    setPendingLevel(null);
   }
 
   function startEdit(bulletId: number, currentText: string, currentEntry: string | null) {
@@ -474,6 +490,8 @@ export function ReviewFlow({
   const sections = groupBulletsBySection(resume.bullets);
   const totalBullets = resume.bullets.length;
   const embeddedCount = resume.bullets.filter((bullet) => bullet.embedded).length;
+  const selectedLevel = pendingLevel ?? resume.level;
+  const detectedLevel = resume.detected_level;
   const expiryLabel = formatExpiry(resume.expires_in);
   const atBulletLimit = totalBullets >= MAX_BULLETS;
   const canMatch = resume.status === "ready" && embeddedCount > 0 && !saving && !deleting;
@@ -525,6 +543,53 @@ export function ReviewFlow({
             </div>
           </div>
         )}
+
+        <section className={styles.levelCard} aria-label="Your level">
+          <div className={styles.levelTop}>
+            <p>
+              {detectedLevel ? (
+                <>
+                  We read you as <strong>{levelLabel(detectedLevel)}</strong>
+                  {resume.level_note && ` (${resume.level_note})`}.
+                </>
+              ) : (
+                "We couldn't tell your level from the dates in this resume. Pick the closest one."
+              )}
+            </p>
+            {detectedLevel && selectedLevel !== detectedLevel && (
+              <button
+                type="button"
+                className={styles.ghostButton}
+                disabled={saving || deleting}
+                onClick={() => void chooseLevel(null)}
+              >
+                Reset to {levelLabel(detectedLevel)}
+              </button>
+            )}
+          </div>
+          <fieldset className={styles.levelGroup} aria-busy={pendingLevel !== null}>
+            <legend className={styles.levelLegend}>Rank jobs for this level first</legend>
+            <div className={styles.levelPills}>
+              {LEVEL_OPTIONS.map((option) => (
+                <div key={option.value} className={styles.levelOption}>
+                  {/* Not disabled while saving: that would drop keyboard focus. */}
+                  <input
+                    id={`level-${option.value}`}
+                    type="radio"
+                    name="level"
+                    value={option.value}
+                    checked={selectedLevel === option.value}
+                    onChange={() => void chooseLevel(option.value)}
+                    className={styles.levelRadio}
+                  />
+                  <label htmlFor={`level-${option.value}`} className={styles.levelLabel}>
+                    {option.label}
+                  </label>
+                </div>
+              ))}
+            </div>
+          </fieldset>
+        </section>
 
         {sections.length === 0 ? (
           <div className={styles.notFoundCard}>

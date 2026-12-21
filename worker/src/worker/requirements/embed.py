@@ -5,6 +5,9 @@ when its content_hash differs from embedded_hash (or with force). Each batch is 
 transaction: old chunks are replaced, job_vector = normalized mean of the chunk vectors,
 embedded_hash = the content_hash the chunks came from. Jobs that are no longer eligible
 lose their chunks and vector, so search never returns them.
+
+Every run also (re)works out the level of all eligible jobs from their title and stored
+requirements. That takes no model, so a change to the level rules only needs a rerun.
 """
 
 import html
@@ -18,6 +21,7 @@ from sqlalchemy import delete, false, func, insert, or_, select, true, update
 from sqlalchemy.orm import Session
 
 from core.embedding import Embedder, normalized_mean
+from core.levels import job_level
 from core.models import Job, JobChunk, RawPosting
 from core.vector_index import VectorIndex, VectorItem, get_vector_index
 from worker.requirements.split import extract_requirements
@@ -35,6 +39,8 @@ class EmbedStats:
     no_requirements: int = 0
     cleared: int = 0
     skipped_language: int = 0
+    # Jobs whose stored level or years changed.
+    leveled: int = 0
 
 
 def _eligible():
@@ -61,6 +67,29 @@ def clear_ineligible(session: Session, index: VectorIndex | None = None) -> int:
         session.execute(update(Job).where(Job.id.in_(ids)).values(embedded_hash=None))
         vec_index.delete(ids)
     return len(ids)
+
+
+def update_levels(session: Session) -> int:
+    """Store level and min_years for eligible jobs; returns how many changed."""
+    musts = (
+        select(JobChunk.job_id, func.array_agg(JobChunk.text).label("texts"))
+        .where(JobChunk.kind == "must")
+        .group_by(JobChunk.job_id)
+        .subquery()
+    )
+    rows = session.execute(
+        select(Job.id, Job.title, Job.level, Job.min_years, musts.c.texts)
+        .outerjoin(musts, musts.c.job_id == Job.id)
+        .where(_eligible())
+    ).all()
+    changes = []
+    for row in rows:
+        level, years = job_level(row.title, row.texts or [])
+        if (level, years) != (row.level, row.min_years):
+            changes.append({"id": row.id, "level": level, "min_years": years})
+    if changes:
+        session.execute(update(Job), changes)
+    return len(changes)
 
 
 def pending_job_ids(session: Session, *, force: bool, limit: int | None) -> list[int]:
@@ -163,4 +192,7 @@ def embed_jobs(
         with session_factory() as session:
             embed_batch(session, batch, embedder, stats, index=index_factory(session))
         log.info("embedded %d/%d jobs", min(start + batch_size, len(job_ids)), len(job_ids))
+
+    with session_factory() as session:
+        stats.leveled = update_levels(session)
     return stats

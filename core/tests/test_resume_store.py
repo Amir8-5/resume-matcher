@@ -104,3 +104,23 @@ def test_resume_vector_list_round_trips_without_numpy(redis_conn):
     assert isinstance(loaded, list)
     assert all(isinstance(x, float) for x in loaded)
     assert np.allclose(loaded, vec)
+
+
+def test_chosen_level_survives_a_job_that_writes_older_meta_back(redis_conn):
+    store = ResumeStore(redis_conn)
+    resume = store.create("h")
+    resume.detected_level = "intern"
+    resume.level_note = "graduating May 2028"
+    store.save(resume)
+    assert store.get(resume.id).level == "intern"
+
+    in_flight = store.get(resume.id)
+    assert store.choose_level(resume.id, "junior") == "ok"
+    store.save(in_flight)
+    after = store.get(resume.id)
+    assert (after.level, after.detected_level) == ("junior", "intern")
+
+    assert store.choose_level(resume.id, None) == "ok"
+    assert store.get(resume.id).level == "intern"
+    assert store.choose_level("0" * 32, "mid") == "gone"
+    assert store.get("0" * 32) is None

@@ -135,6 +135,26 @@ export interface paths {
         patch: operations["edit_bullets_api_v1_resumes__resume_id__bullets_patch"];
         trace?: never;
     };
+    "/api/v1/resumes/{resume_id}/level": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Level
+         * @description Choose the level to rank jobs for, or reset it to the detected one.
+         */
+        patch: operations["set_level_api_v1_resumes__resume_id__level_patch"];
+        trace?: never;
+    };
     "/api/v1/resumes/{resume_id}/matches": {
         parameters: {
             query?: never;
@@ -144,7 +164,9 @@ export interface paths {
         };
         /**
          * List Matches
-         * @description Rank open Canadian English jobs by how well the resume covers their requirements.
+         * @description Rank open Canadian English jobs by covered requirements and fit with the resume's level.
+         *
+         *     Jobs at another level rank lower; they are never left out.
          */
         get: operations["list_matches_api_v1_resumes__resume_id__matches_get"];
         put?: never;
@@ -316,6 +338,14 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** LevelPatch */
+        LevelPatch: {
+            /**
+             * Level
+             * @description null goes back to the detected level
+             */
+            level: ("intern" | "new_grad" | "junior" | "mid" | "senior" | "staff_plus") | null;
+        };
         /** MatchDetail */
         MatchDetail: {
             /** Resume Id */
@@ -351,6 +381,14 @@ export interface components {
             url: string;
             /** Score */
             score: number | null;
+            /** Level */
+            level: ("intern" | "new_grad" | "junior" | "mid" | "senior" | "staff_plus") | null;
+            /** Min Years */
+            min_years: number | null;
+            /** Level Gap */
+            level_gap: ("above" | "below") | null;
+            /** Missing Degree */
+            missing_degree: ("bachelor" | "master" | "phd") | null;
             must: components["schemas"]["SkillCount"];
             nice: components["schemas"]["SkillCount"];
             /** Also In */
@@ -360,6 +398,8 @@ export interface components {
         MatchListResponse: {
             /** Resume Id */
             resume_id: string;
+            /** Level */
+            level: ("intern" | "new_grad" | "junior" | "mid" | "senior" | "staff_plus") | null;
             /** Items */
             items: components["schemas"]["MatchItem"][];
         };
@@ -387,6 +427,12 @@ export interface components {
             error: string | null;
             /** Bullets */
             bullets: components["schemas"]["BulletOut"][];
+            /** Level */
+            level: ("intern" | "new_grad" | "junior" | "mid" | "senior" | "staff_plus") | null;
+            /** Detected Level */
+            detected_level: ("intern" | "new_grad" | "junior" | "mid" | "senior" | "staff_plus") | null;
+            /** Level Note */
+            level_note: string | null;
             /** Expires In */
             expires_in: number | null;
         };
@@ -798,6 +844,50 @@ export interface operations {
             };
             /** @description Still parsing, failed, or edited meanwhile */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_level_api_v1_resumes__resume_id__level_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                resume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LevelPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResumeOut"];
+                };
+            };
+            /** @description Unknown or expired */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
