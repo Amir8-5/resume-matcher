@@ -45,6 +45,7 @@ async function ResumeMatchesLoader({
       resumeId={id}
       initialItems={matchesResult.ok ? matchesResult.data.items : []}
       companies={companies}
+      level={matchesResult.ok ? matchesResult.data.level : null}
       initialError={matchesResult.ok ? null : matchesResult.error.message}
     />
   );

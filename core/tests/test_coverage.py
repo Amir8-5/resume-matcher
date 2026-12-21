@@ -132,3 +132,33 @@ def test_more_evidence_beats_one_lucky_requirement():
 def test_resume_without_vectors_still_matches_named_skills():
     result = run([WORK], [must("Python"), must("Enjoys ambiguity")], vectors={})
     assert [j.outcome for j in result.judgements] == ["matched", "unclear"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Passion for community, sustainability, and/or transportation",
+        "Strong knowledge of CS fundamentals",
+        "Available during Summer 2027 for the internship in Toronto",
+        "Ability to thrive in a startup environment",
+    ],
+)
+def test_vague_requirements_do_not_count_against_a_job(text):
+    alone = run([WORK], [must("Python")]).score
+    result = run([WORK], [must("Python"), must(text)])
+    assert result.judgements[1].outcome == "unclear"
+    assert result.score == alone
+    # A posting with nothing but vague requirements still gets a (low) score.
+    assert run([WORK], [must(text)]).score == pytest.approx(coverage.PRIOR_SCORE)
+
+
+def test_other_unclear_requirements_still_lower_the_score():
+    unrelated = "Close enterprise deals with finance teams, in an ambiguous environment"
+    assert (
+        run([WORK], [must("Python"), must(unrelated)]).score < run([WORK], [must("Python")]).score
+    )
+
+
+def test_a_high_degree_of_something_is_not_a_degree():
+    (judgement,) = run([WORK], [must("A high degree of comfort designing systems")]).judgements
+    assert judgement.outcome == "unclear"

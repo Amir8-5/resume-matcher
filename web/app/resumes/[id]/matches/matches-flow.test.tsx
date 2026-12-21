@@ -30,6 +30,10 @@ const INITIAL_ITEMS: MatchItem[] = [
     must: { covered: 4, total: 5 },
     nice: { covered: 0, total: 1 },
     also_in: ["Vancouver, BC"],
+    level: "senior",
+    min_years: 5,
+    level_gap: "above",
+    missing_degree: null,
   },
   {
     job_id: 202,
@@ -42,6 +46,10 @@ const INITIAL_ITEMS: MatchItem[] = [
     must: { covered: 0, total: 0 },
     nice: { covered: 0, total: 0 },
     also_in: [],
+    level: null,
+    min_years: null,
+    level_gap: null,
+    missing_degree: null,
   },
 ];
 
@@ -62,11 +70,15 @@ describe("MatchesFlow", () => {
         resumeId={RESUME_ID}
         initialItems={INITIAL_ITEMS}
         companies={COMPANIES}
+        level="intern"
         debounceMs={0}
       />,
     );
 
     expect(screen.getByText("2 matches")).toBeDefined();
+    expect(screen.getByText(/how close they are to Intern level/)).toBeDefined();
+    // Once in the list and once in the open job.
+    expect(screen.getAllByText("Senior · asks for 5+ years · above your level")).toHaveLength(2);
     expect(screen.getByRole("heading", { level: 2, name: "Backend Engineer" })).toBeDefined();
     expect(screen.getByText("4 of 5 skills")).toBeDefined();
     expect(screen.getByText("4 of 5")).toBeDefined();

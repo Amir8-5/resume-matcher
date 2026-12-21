@@ -53,6 +53,8 @@ def make_job(db_session: Session, make_company: Callable[..., Company]) -> Calla
         status: str = "open",
         description_text: str | None = "We are hiring.",
         job_vector: list[float] | None = None,
+        level: str | None = None,
+        min_years: float | None = None,
     ) -> Job:
         if company is None:
             if not default_company:
@@ -73,6 +75,8 @@ def make_job(db_session: Session, make_company: Callable[..., Company]) -> Calla
             status=status,
             content_hash=f"hash-{n}",
             job_vector=job_vector,
+            level=level,
+            min_years=min_years,
         )
         db_session.add(job)
         db_session.flush()

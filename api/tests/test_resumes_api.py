@@ -216,3 +216,26 @@ def test_delete(client, store):
     assert client.delete(f"/api/v1/resumes/{resume.id}").status_code == 204
     assert store.get(resume.id) is None
     assert client.get(f"/api/v1/resumes/{resume.id}").status_code == 404
+
+
+def test_level_can_be_chosen_and_reset(client, store):
+    resume = ready_resume(store)
+    resume.detected_level = "intern"
+    resume.level_note = "graduating May 2028"
+    store.save(resume)
+    url = f"/api/v1/resumes/{resume.id}"
+
+    body = client.get(url).json()
+    assert (body["level"], body["detected_level"]) == ("intern", "intern")
+    assert body["level_note"] == "graduating May 2028"
+
+    r = client.patch(f"{url}/level", json={"level": "junior"})
+    assert r.status_code == 200
+    assert (r.json()["level"], r.json()["detected_level"]) == ("junior", "intern")
+    assert client.get(url).json()["level"] == "junior"
+
+    assert client.patch(f"{url}/level", json={"level": None}).json()["level"] == "intern"
+    assert client.patch(f"{url}/level", json={"level": "wizard"}).status_code == 422
+    assert client.patch(f"{url}/level", json={}).status_code == 422
+    missing = client.patch(f"/api/v1/resumes/{'0' * 32}/level", json={"level": "mid"})
+    assert missing.status_code == 404

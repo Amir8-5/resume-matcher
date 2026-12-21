@@ -488,6 +488,102 @@
   font-size: var(--text-sm);
 }
 
+.inlineLink {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.inlineLink:hover {
+  color: var(--text-strong);
+}
+
+.levelCard {
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.levelTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  color: var(--text-strong);
+}
+
+.levelTop strong {
+  font-weight: 600;
+}
+
+.levelGroup {
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.levelLegend {
+  /* A legend ignores the fieldset's flex gap. */
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.levelPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.levelOption {
+  position: relative;
+}
+
+.levelRadio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.levelLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-elevated);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.levelLabel:hover {
+  border-color: var(--text-muted);
+}
+
+.levelRadio:checked + .levelLabel {
+  background-color: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.levelRadio:focus-visible + .levelLabel {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 .sectionCard {
   display: flex;
   flex-direction: column;

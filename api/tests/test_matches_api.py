@@ -145,7 +145,7 @@ def test_matches_returns_empty_list_when_resume_has_no_embedded_bullets(client, 
 
     r = client.get(f"/api/v1/resumes/{resume.id}/matches")
     assert r.status_code == 200
-    assert r.json() == {"resume_id": resume.id, "items": []}
+    assert r.json() == {"resume_id": resume.id, "level": None, "items": []}
 
 
 @pytest.mark.parametrize("resume_id", ["0" * 32, "not-an-id"])
@@ -349,3 +349,70 @@ def test_match_detail_errors(client, store, make_job):
     assert get(resume.id, 999_999_999) == (404, "job_not_found")
     assert get(pending.id, job.id) == (409, "not_ready")
     assert get(resume.id, 0)[0] == 422
+
+
+def _with_level(store: ResumeStore, level: str | None, degree: str | None = None) -> Resume:
+    resume = _ready_resume(store, _basis(0))
+    resume.detected_level, resume.degree = level, degree
+    store.save(resume)
+    return resume
+
+
+def test_jobs_at_the_resumes_level_rank_first_but_others_stay(
+    client, store, make_job, add_requirements
+):
+    levels = ["staff_plus", "senior", None, "junior", "intern"]
+    jobs = {
+        lv: make_job(POSTED, title=f"Dev {lv}", job_vector=_basis(0), level=lv) for lv in levels
+    }
+    for job in jobs.values():
+        add_requirements(job, ("must", "Python"))
+
+    resume = _with_level(store, "intern")
+    body = client.get(f"/api/v1/resumes/{resume.id}/matches").json()
+    assert body["level"] == "intern"
+    order = ["intern", "junior", None, "senior", "staff_plus"]
+    assert [i["level"] for i in body["items"]] == order
+    assert [i["level_gap"] for i in body["items"]] == [None, "above", None, "above", "above"]
+
+    # The user's own choice wins over the detected level.
+    store.choose_level(resume.id, "staff_plus")
+    body = client.get(f"/api/v1/resumes/{resume.id}/matches").json()
+    assert body["level"] == "staff_plus"
+    assert body["items"][0]["level"] == "staff_plus"
+
+
+def test_far_away_jobs_at_the_resumes_level_still_get_scored(
+    client, store, make_job, add_requirements, monkeypatch
+):
+    monkeypatch.setattr("api.matches.CANDIDATES", 2)
+    for n in range(3):
+        senior = make_job(POSTED, title=f"Senior {n}", job_vector=_basis(0), level="senior")
+        add_requirements(senior, ("must", "Python"))
+    intern = make_job(POSTED, title="Intern", job_vector=_basis(1), level="intern")
+    add_requirements(intern, ("must", "Python"))
+
+    unknown = _with_level(store, None)
+    items = client.get(f"/api/v1/resumes/{unknown.id}/matches").json()["items"]
+    assert intern.id not in {i["job_id"] for i in items}
+
+    resume = _with_level(store, "intern")
+    items = client.get(f"/api/v1/resumes/{resume.id}/matches").json()["items"]
+    assert items[0]["job_id"] == intern.id
+    assert len(items) == 3
+
+
+def test_internships_for_a_higher_degree_rank_below_open_ones(
+    client, store, make_job, add_requirements
+):
+    phd = make_job(POSTED, title="PhD ML Engineer, Intern", job_vector=_basis(0), level="intern")
+    any_degree = make_job(POSTED, title="ML Intern", job_vector=_basis(0, 1, 0.5), level="intern")
+    add_requirements(phd, ("must", "Python"))
+    add_requirements(any_degree, ("must", "Python"), ("must", "Bachelor's or Master's degree"))
+
+    resume = _with_level(store, "intern", "bachelor")
+    items = client.get(f"/api/v1/resumes/{resume.id}/matches").json()["items"]
+    assert [(i["job_id"], i["missing_degree"]) for i in items] == [
+        (any_degree.id, None),
+        (phd.id, "phd"),
+    ]

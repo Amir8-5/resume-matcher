@@ -1,5 +1,5 @@
 """ORM models. Postgres is the source of truth; columns for later build steps
-(seniority, track, parsed locations) arrive in their own migrations."""
+(track, parsed locations) arrive in their own migrations."""
 
 from datetime import datetime
 from typing import Any
@@ -23,6 +23,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from core.levels import LEVELS
 
 # Stable constraint names so Alembic autogenerate produces predictable migrations.
 NAMING_CONVENTION = {
@@ -84,6 +86,7 @@ class Job(Base):
         CheckConstraint(
             "status IN (" + ", ".join(f"'{s}'" for s in JOB_STATUSES) + ")", name="status"
         ),
+        CheckConstraint("level IN (" + ", ".join(f"'{v}'" for v in LEVELS) + ")", name="level"),
         # Listing query: open (Canadian) jobs, newest posted first, keyset-paginated.
         Index(
             "ix_jobs_listing",
@@ -132,6 +135,10 @@ class Job(Base):
     job_vector: Mapped[list[float] | None] = mapped_column(Vector(VECTOR_DIM))
     # content_hash the chunks and job_vector were built from; NULL = never embedded.
     embedded_hash: Mapped[str | None] = mapped_column(Text)
+    # From the title and must-have requirements (core.levels); NULL = the posting doesn't say.
+    level: Mapped[str | None] = mapped_column(Text)
+    # Years of experience the must-have requirements ask for.
+    min_years: Mapped[float | None] = mapped_column(Float)
 
     company: Mapped[Company] = relationship(back_populates="jobs")
     chunks: Mapped[list["JobChunk"]] = relationship(

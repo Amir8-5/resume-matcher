@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  describeLevel,
   formatExpiry,
   groupBulletsBySection,
   postedAfterIsoDate,
@@ -29,6 +30,17 @@ describe("resume-types helpers", () => {
     expect(formatExpiry(40)).toBe("Expires in less than a minute");
     expect(formatExpiry(60)).toBe("Expires in about 1 minute");
     expect(formatExpiry(3500)).toBe("Expires in about 59 minutes");
+  });
+
+  test("describes a job's level", () => {
+    const silent = { level: null, min_years: null, level_gap: null, missing_degree: null };
+    expect(describeLevel(silent)).toBeNull();
+    expect(describeLevel({ ...silent, level: "junior", min_years: 1 })).toBe(
+      "Junior · asks for 1+ year",
+    );
+    expect(describeLevel({ ...silent, level: "intern", missing_degree: "phd" })).toBe(
+      "Intern · for PhD students",
+    );
   });
 
   test("summarizes named skills, must-haves first", () => {

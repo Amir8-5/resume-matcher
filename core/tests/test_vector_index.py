@@ -252,3 +252,17 @@ def test_search_iterative_scan_uses_hnsw_for_selective_filter(db_session: Sessio
     assert db_session.scalar(select(text("current_setting('hnsw.iterative_scan')"))) == (
         "relaxed_order"
     )
+
+
+def test_search_filters_by_level(db_session: Session) -> None:
+    company = _company(db_session)
+    jobs = {level: _job(db_session, company) for level in ("intern", "junior", "senior", None)}
+    for level, job in jobs.items():
+        job.level = level
+    index = PgVectorIndex(db_session)
+    index.upsert([VectorItem(job.id, _basis(0)) for job in jobs.values()])
+    db_session.flush()
+
+    hits = index.search(_basis(0), k=10, filters=SearchFilters(levels=("intern", "junior")))
+    assert {h.job_id for h in hits} == {jobs["intern"].id, jobs["junior"].id}
+    assert len(index.search(_basis(0), k=10)) == 4

@@ -16,6 +16,7 @@ from starlette.formparsers import MultiPartParser
 from starlette.requests import ClientDisconnect
 
 from api.errors import ApiError, ErrorResponse
+from core.levels import Level
 from core.resume_files import MAX_PAGES, MAX_UPLOAD_BYTES, detect_type, pdf_page_count
 from core.resumes import (
     MAX_BULLET_CHARS,
@@ -72,6 +73,11 @@ class ResumeOut(BaseModel):
     status: Status
     error: str | None
     bullets: list[BulletOut]
+    # The level matches are ranked for: the user's choice, else the detected one.
+    level: Level | None
+    detected_level: Level | None
+    # What the detected level is based on, e.g. "graduating May 2028".
+    level_note: str | None
     # Seconds until the resume is deleted; None once it is gone.
     expires_in: int | None
 
@@ -94,6 +100,10 @@ class BulletsPatch(BaseModel):
     bullets: Annotated[list[BulletIn], Field(max_length=MAX_BULLETS)]
 
 
+class LevelPatch(BaseModel):
+    level: Level | None = Field(description="null goes back to the detected level")
+
+
 def to_out(resume: Resume, store: ResumeStore) -> ResumeOut:
     return ResumeOut(
         id=resume.id,
@@ -110,6 +120,9 @@ def to_out(resume: Resume, store: ResumeStore) -> ResumeOut:
             )
             for b in resume.bullets
         ],
+        level=resume.level,
+        detected_level=resume.detected_level,
+        level_note=resume.level_note,
         expires_in=store.expires_in(resume.id),
     )
 
@@ -284,6 +297,21 @@ def edit_bullets(resume_id: str, body: BulletsPatch, redis: RedisDep) -> ResumeO
     if result == "conflict":
         raise ApiError(409, "conflict", "This resume changed while saving. Reload and try again.")
     enqueue_reembed(resume_queue(redis), resume.id, resume.version)
+    return to_out(resume, store)
+
+
+@router.patch(
+    "/{resume_id}/level",
+    response_model=ResumeOut,
+    responses={404: {"model": ErrorResponse, "description": "Unknown or expired"}},
+)
+def set_level(resume_id: str, body: LevelPatch, redis: RedisDep) -> ResumeOut:
+    """Choose the level to rank jobs for, or reset it to the detected one."""
+    store = ResumeStore(redis)
+    resume = _load(store, resume_id)
+    if store.choose_level(resume.id, body.level) != "ok":
+        raise _not_found()
+    resume.chosen_level = body.level
     return to_out(resume, store)
 
 

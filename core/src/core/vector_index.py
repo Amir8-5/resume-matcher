@@ -16,6 +16,7 @@ from typing import Protocol
 from sqlalchemy import func, select, true, update
 from sqlalchemy.orm import Session
 
+from core.levels import Level
 from core.models import VECTOR_DIM, Job
 
 HNSW_MIN_EF_SEARCH = 40
@@ -37,6 +38,8 @@ class SearchFilters:
     company_id: int | None = None
     location: str | None = None
     posted_after: date | None = None
+    # Only jobs known to be at one of these levels.
+    levels: tuple[Level, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +133,8 @@ class PgVectorIndex:
                 stmt = stmt.where(
                     Job.posted_at >= datetime.combine(filters.posted_after, time.min, tzinfo=UTC)
                 )
+            if filters.levels is not None:
+                stmt = stmt.where(Job.level.in_(filters.levels))
 
         # Keep distance as the sole ORDER BY key so Postgres can use ix_jobs_job_vector_hnsw.
         stmt = stmt.order_by(distance).limit(k)

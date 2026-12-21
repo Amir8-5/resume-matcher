@@ -4,7 +4,8 @@ Each requirement is judged once:
 - it names dictionary skills: matched if the resume shows any of them, else a gap;
 - it asks for a degree, years of experience or travel: not assessed;
 - anything else: a "possible" match if an Experience or Projects bullet is similar
-  enough, else "unclear".
+  enough, else "unclear". Unclear traits and logistics ("passion for community",
+  "available in summer") don't count against the job: no resume shows them.
 
 Only named skills are counted ("4 of 6 must-have skills"). In a small
 labeled sample only about half of the similarity matches were right, so those are shown
@@ -58,12 +59,29 @@ _TRAVEL = re.compile(
     re.I,
 )
 _DEGREE = re.compile(
-    r"\b(?:bachelor|master)['’]?s?\b(?=.{0,40}\b(?:degree|in|or)\b)|\bdegree\b|\bph\.?d\b"
+    r"\b(?:bachelor|master)['’]?s?\b(?=.{0,40}\b(?:degree|in|or)\b)|(?<!high )\bdegree\b"
+    r"|\bph\.?d\b|\bgraduation date\b"
     r"|\b(?:b\.?sc|m\.?sc|mba)\b|\bdiploma\b"
     # "BS or MS in ..."; the exact case keeps out words and "MS Office".
     r"|\b(?-i:BS|BA|MS|MA)\b(?=\s*(?:/|,|or\b|in\b))",
     re.I,
 )
+
+# Traits, logistics and general CS knowledge. Only the start of a requirement is checked,
+# so one that merely ends in "...in a collaborative team" still counts.
+_GENERIC = re.compile(
+    r"\b(?:passion\w*|curio(?:us|sity)|excited|energi[sz]ed|enthusias\w+|empath\w+|humility"
+    r"|self[- ](?:starter|motivated|directed)|team player|adaptab\w+|ambiguity|ambiguous"
+    r"|start-?up environment|fast[- ]paced|attention to detail|detail[- ]oriented"
+    r"|(?:communication|interpersonal|organi[sz]ational|problem[- ]solving|time management) skills?"
+    r"|problem[- ]solv(?:er|ing)|desire to learn"
+    r"|(?:ability|eager\w*|willing\w*) to (?:quickly )?learn"
+    r"|learn(?:s|ing)? quickly|quickly learn|growth mindset|work ethic|inclusive culture"
+    r"|(?:available|availability) (?:during|for|to)|(?:in|based in) (?:the|our) \w* ?office"
+    r"|(?:cs|computer science|programming) (?:fundamentals|concepts|principles))\b",
+    re.I,
+)
+GENERIC_PREFIX = 50
 
 
 @dataclass(frozen=True)
@@ -193,6 +211,8 @@ class ResumeProfile:
         weight = requirement.weight * SIMILARITY_WEIGHT
         if bullet is not None and similarity >= POSSIBLE_CUTOFF:
             return Judgement(requirement, "possible", credit, weight, bullet=bullet)
+        if _GENERIC.search(requirement.text[:GENERIC_PREFIX]):
+            return Judgement(requirement, "unclear")
         return Judgement(requirement, "unclear", credit, weight)
 
     def _evidence(self, shared: Sequence[str], similar: Bullet | None) -> Bullet:
@@ -230,7 +250,7 @@ def score_job(
         for requirement, match in zip(requirements, best, strict=True)
     )
     weight = sum(j.weight for j in judgements)
-    if weight == 0.0:
+    if weight == 0.0 and all(j.outcome == "not_assessed" for j in judgements):
         return Coverage(judgements, None)
     total = PRIOR_WEIGHT * PRIOR_SCORE + sum(j.weight * j.value for j in judgements)
     return Coverage(judgements, total / (PRIOR_WEIGHT + weight))

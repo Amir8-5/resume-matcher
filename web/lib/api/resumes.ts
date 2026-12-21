@@ -7,6 +7,7 @@ import type { components } from "./schema";
 export type Resume = components["schemas"]["ResumeOut"];
 export type ResumeBullet = components["schemas"]["BulletOut"];
 export type BulletInput = components["schemas"]["BulletIn"];
+export type Level = NonNullable<Resume["level"]>;
 export type UploadAccepted = components["schemas"]["UploadAccepted"];
 
 // Resumes change while they are parsed and edited, and each belongs to one person:
@@ -68,6 +69,19 @@ export function editBullets(id: string, bullets: BulletInput[]): Promise<ApiResu
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
     202,
+  );
+}
+
+/** Choose the level jobs are ranked for; null goes back to the detected one. */
+export function setLevel(id: string, level: Level | null): Promise<ApiResult<Resume>> {
+  return call(
+    () =>
+      api.PATCH("/api/v1/resumes/{resume_id}/level", {
+        params: { path: { resume_id: id } },
+        body: { level },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      }),
+    200,
   );
 }
 
