@@ -480,7 +480,7 @@
           "matches"
         ],
         "summary": "List Matches",
-        "description": "Rank open Canadian English jobs against the parsed resume via stage 1 vector search.",
+        "description": "Rank open Canadian English jobs by how well the resume covers their requirements.",
         "operationId": "list_matches_api_v1_resumes__resume_id__matches_get",
         "parameters": [
           {
@@ -571,6 +571,80 @@
           },
           "404": {
             "description": "Unknown or expired resume",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Resume is not ready yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/resumes/{resume_id}/matches/{job_id}": {
+      "get": {
+        "tags": [
+          "matches"
+        ],
+        "summary": "Get Match",
+        "description": "Every requirement of one job: what the resume shows, what's missing, what's unclear.",
+        "operationId": "get_match_api_v1_resumes__resume_id__matches__job_id__get",
+        "parameters": [
+          {
+            "name": "resume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resume Id"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or expired resume, or closed job",
             "content": {
               "application/json": {
                 "schema": {
@@ -795,6 +869,44 @@
         ],
         "title": "ErrorResponse"
       },
+      "EvidenceBullet": {
+        "properties": {
+          "section": {
+            "type": "string",
+            "enum": [
+              "experience",
+              "projects",
+              "skills",
+              "education",
+              "summary",
+              "other"
+            ],
+            "title": "Section"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "entry",
+          "text"
+        ],
+        "title": "EvidenceBullet"
+      },
       "FiltersResponse": {
         "properties": {
           "companies": {
@@ -979,6 +1091,72 @@
         ],
         "title": "JobListResponse"
       },
+      "MatchDetail": {
+        "properties": {
+          "resume_id": {
+            "type": "string",
+            "title": "Resume Id"
+          },
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "must": {
+            "$ref": "#/components/schemas/SkillCount"
+          },
+          "nice": {
+            "$ref": "#/components/schemas/SkillCount"
+          },
+          "matched": {
+            "items": {
+              "$ref": "#/components/schemas/SkillMatch"
+            },
+            "type": "array",
+            "title": "Matched"
+          },
+          "possible": {
+            "items": {
+              "$ref": "#/components/schemas/PossibleMatch"
+            },
+            "type": "array",
+            "title": "Possible"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/SkillGap"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "unclear": {
+            "items": {
+              "$ref": "#/components/schemas/UnclearRequirement"
+            },
+            "type": "array",
+            "title": "Unclear"
+          },
+          "not_assessed": {
+            "items": {
+              "$ref": "#/components/schemas/UnassessedRequirement"
+            },
+            "type": "array",
+            "title": "Not Assessed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resume_id",
+          "job_id",
+          "must",
+          "nice",
+          "matched",
+          "possible",
+          "gaps",
+          "unclear",
+          "not_assessed"
+        ],
+        "title": "MatchDetail"
+      },
       "MatchItem": {
         "properties": {
           "job_id": {
@@ -1021,8 +1199,28 @@
             "title": "Url"
           },
           "score": {
-            "type": "number",
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Score"
+          },
+          "must": {
+            "$ref": "#/components/schemas/SkillCount"
+          },
+          "nice": {
+            "$ref": "#/components/schemas/SkillCount"
+          },
+          "also_in": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Also In"
           }
         },
         "type": "object",
@@ -1033,7 +1231,10 @@
           "location_raw",
           "posted_at",
           "url",
-          "score"
+          "score",
+          "must",
+          "nice",
+          "also_in"
         ],
         "title": "MatchItem"
       },
@@ -1057,6 +1258,32 @@
           "items"
         ],
         "title": "MatchListResponse"
+      },
+      "PossibleMatch": {
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "must",
+              "nice"
+            ],
+            "title": "Kind"
+          },
+          "bullet": {
+            "$ref": "#/components/schemas/EvidenceBullet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement",
+          "kind",
+          "bullet"
+        ],
+        "title": "PossibleMatch"
       },
       "ResumeOut": {
         "properties": {
@@ -1114,6 +1341,148 @@
           "expires_in"
         ],
         "title": "ResumeOut"
+      },
+      "SkillCount": {
+        "properties": {
+          "covered": {
+            "type": "integer",
+            "title": "Covered"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "covered",
+          "total"
+        ],
+        "title": "SkillCount",
+        "description": "Requirements that name a skill: how many the resume shows, out of how many."
+      },
+      "SkillGap": {
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "must",
+              "nice"
+            ],
+            "title": "Kind"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement",
+          "kind",
+          "skills"
+        ],
+        "title": "SkillGap"
+      },
+      "SkillMatch": {
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "must",
+              "nice"
+            ],
+            "title": "Kind"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "bullet": {
+            "$ref": "#/components/schemas/EvidenceBullet"
+          },
+          "years_not_checked": {
+            "type": "boolean",
+            "title": "Years Not Checked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement",
+          "kind",
+          "skills",
+          "bullet",
+          "years_not_checked"
+        ],
+        "title": "SkillMatch"
+      },
+      "UnassessedRequirement": {
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "must",
+              "nice"
+            ],
+            "title": "Kind"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "degree",
+              "years",
+              "travel"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement",
+          "kind",
+          "reason"
+        ],
+        "title": "UnassessedRequirement"
+      },
+      "UnclearRequirement": {
+        "properties": {
+          "requirement": {
+            "type": "string",
+            "title": "Requirement"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "must",
+              "nice"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requirement",
+          "kind"
+        ],
+        "title": "UnclearRequirement"
       },
       "UploadAccepted": {
         "properties": {

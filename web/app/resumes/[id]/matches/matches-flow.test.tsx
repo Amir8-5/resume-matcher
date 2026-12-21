@@ -26,7 +26,10 @@ const INITIAL_ITEMS: MatchItem[] = [
     location_raw: "Waterloo, ON",
     posted_at: "2026-12-15T12:00:00Z",
     url: "https://boards.greenhouse.io/faire/jobs/101",
-    score: 0.912,
+    score: 0.61,
+    must: { covered: 4, total: 5 },
+    nice: { covered: 0, total: 1 },
+    also_in: ["Vancouver, BC"],
   },
   {
     job_id: 202,
@@ -35,9 +38,22 @@ const INITIAL_ITEMS: MatchItem[] = [
     location_raw: "Toronto, ON",
     posted_at: "2026-12-12T12:00:00Z",
     url: "https://boards.greenhouse.io/cohere/jobs/202",
-    score: 0.784,
+    score: 0.2,
+    must: { covered: 0, total: 0 },
+    nice: { covered: 0, total: 0 },
+    also_in: [],
   },
 ];
+
+// Each selected job loads its own breakdown (tested in match-breakdown.test.tsx); these
+// tests are about the list, so stand in for it.
+vi.mock("./match-breakdown", () => ({
+  MatchBreakdown: ({ jobId, onExpired }: { jobId: number; onExpired: () => void }) => (
+    <button type="button" onClick={onExpired}>
+      breakdown {jobId}
+    </button>
+  ),
+}));
 
 describe("MatchesFlow", () => {
   test("renders ranked matches and updates detail pane on selection", () => {
@@ -52,7 +68,11 @@ describe("MatchesFlow", () => {
 
     expect(screen.getByText("2 matches")).toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: "Backend Engineer" })).toBeDefined();
-    expect(screen.getByText("91% match")).toBeDefined();
+    expect(screen.getByText("4 of 5 skills")).toBeDefined();
+    expect(screen.getByText("4 of 5")).toBeDefined();
+    expect(screen.getByText("must-have skills")).toBeDefined();
+    expect(screen.getByText("Also posted in Vancouver, BC")).toBeDefined();
+    expect(screen.getByText("breakdown 101")).toBeDefined();
     expect(screen.getByRole("link", { name: /View job details/i }).getAttribute("href")).toBe(
       "/jobs/101",
     );
@@ -65,7 +85,8 @@ describe("MatchesFlow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Search Engineer/i }));
     expect(screen.getByRole("heading", { level: 2, name: "Search Engineer" })).toBeDefined();
-    expect(screen.getByText("78% match")).toBeDefined();
+    expect(screen.getByText("No named skills to compare")).toBeDefined();
+    expect(screen.getByText("breakdown 202")).toBeDefined();
     expect(screen.getByRole("link", { name: /View job details/i }).getAttribute("href")).toBe(
       "/jobs/202",
     );
@@ -151,6 +172,14 @@ describe("MatchesFlow", () => {
     expect(screen.getByRole("link", { name: /Upload your resume/i }).getAttribute("href")).toBe(
       "/upload",
     );
+  });
+
+  test("shows the expired state when a breakdown reports it", () => {
+    render(
+      <MatchesFlow resumeId={RESUME_ID} initialItems={INITIAL_ITEMS} companies={COMPANIES} />,
+    );
+    fireEvent.click(screen.getByText("breakdown 101"));
+    expect(screen.getByText(/Resume expired/i)).toBeDefined();
   });
 
   test("does not refetch on initial mount under React StrictMode", async () => {

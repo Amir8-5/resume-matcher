@@ -2,21 +2,22 @@
 
 import { AlertCircle, ArrowLeft, ArrowUpRight, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formatPostedDate } from "@/lib/format";
 import { LOCATION_MAX_LENGTH } from "@/lib/jobs-query";
 import {
   type CompanyFilter,
   extractApiError,
-  formatMatchPercent,
   isWebUrl,
   type MatchItem,
   type MatchListResponse,
   postedAfterIsoDate,
+  summarizeSkills,
 } from "@/lib/resume-types";
 
 import styles from "../../resume-flow.module.css";
+import { MatchBreakdown } from "./match-breakdown";
 
 type PostedWithinFilter = "any" | "7" | "14" | "30";
 
@@ -149,6 +150,10 @@ export function MatchesFlow({
   const selectedJob: MatchItem | null =
     items.find((item) => item.job_id === selectedId) ?? items[0] ?? null;
 
+  const selectedSkills = selectedJob ? summarizeSkills(selectedJob) : null;
+  const handleExpired = useCallback(() => setExpired(true), []);
+  const handleNotReady = useCallback(() => setNotReady(true), []);
+
   function bumpQuery(immediate: boolean) {
     setMobileShowDetail(false);
     setTrigger((prev) => ({ version: prev.version + 1, immediate }));
@@ -226,7 +231,7 @@ export function MatchesFlow({
         <div>
           <h1>Ranked matches</h1>
           <p className={styles.lead}>
-            Open Canadian English postings ranked by similarity to your resume bullets.
+            Open Canadian English postings, ranked by how much of what they ask for your resume shows.
           </p>
         </div>
         {!hideEmptyBecauseOfError && (
@@ -359,7 +364,7 @@ export function MatchesFlow({
             >
               {items.map((item) => {
                 const selected = selectedJob?.job_id === item.job_id;
-                const pct = formatMatchPercent(item.score);
+                const skills = summarizeSkills(item);
                 const posted = formatPostedDate(item.posted_at);
                 const meta = [item.company_name, item.location_raw, posted]
                   .filter(Boolean)
@@ -378,15 +383,17 @@ export function MatchesFlow({
                     >
                       <div className={styles.matchRowTop}>
                         <span className={styles.matchRowTitle}>{item.title}</span>
-                        <span
-                          className={
-                            pct >= 80
-                              ? `${styles.scorePill} ${styles.scorePillHigh}`
-                              : styles.scorePill
-                          }
-                        >
-                          {pct}%
-                        </span>
+                        {skills && (
+                          <span
+                            className={
+                              skills.strong
+                                ? `${styles.scorePill} ${styles.scorePillHigh}`
+                                : styles.scorePill
+                            }
+                          >
+                            {skills.count} skills
+                          </span>
+                        )}
                       </div>
                       <span className={styles.matchRowMeta}>{meta}</span>
                     </button>
@@ -429,12 +436,21 @@ export function MatchesFlow({
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
+                      {selectedJob.also_in.length > 0 && (
+                        <p className={styles.matchDetailMeta}>
+                          Also posted in {selectedJob.also_in.join(" · ")}
+                        </p>
+                      )}
                     </div>
                     <div className={styles.scoreSummary}>
-                      <span className={styles.scoreNumber}>
-                        {formatMatchPercent(selectedJob.score)}% match
-                      </span>
-                      <span className={styles.scoreCaption}>Whole-resume similarity</span>
+                      {selectedSkills ? (
+                        <>
+                          <span className={styles.scoreNumber}>{selectedSkills.count}</span>
+                          <span className={styles.scoreCaption}>{selectedSkills.caption}</span>
+                        </>
+                      ) : (
+                        <span className={styles.scoreCaption}>No named skills to compare</span>
+                      )}
                     </div>
                   </div>
 
@@ -457,14 +473,13 @@ export function MatchesFlow({
                   </div>
                 </header>
 
-                <section className={styles.stageNoteCard} aria-label="Matching breakdown status">
-                  <h3 className={styles.stageNoteTitle}>Bullet-level breakdown coming next</h3>
-                  <p className={styles.stageNoteBody}>
-                    These rankings currently use stage 1 whole-resume semantic search. Matched
-                    bullet-to-requirement pairs, uncovered gaps, and seniority comparison are coming
-                    in the next step.
-                  </p>
-                </section>
+                <MatchBreakdown
+                  key={selectedJob.job_id}
+                  resumeId={resumeId}
+                  jobId={selectedJob.job_id}
+                  onExpired={handleExpired}
+                  onNotReady={handleNotReady}
+                />
               </article>
             )}
           </div>

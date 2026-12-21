@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from api.main import app
 from api.resumes import get_redis
 from core.db import iter_session
-from core.models import VECTOR_DIM
+from core.models import VECTOR_DIM, JobChunk
 from core.resumes import Bullet, Resume, ResumeStore
 
 
@@ -55,7 +55,9 @@ def _ready_resume(store: ResumeStore, vector: list[float] | None) -> Resume:
     return resume
 
 
-def test_matches_ranked_by_similarity_and_respects_limit(client, store, make_company, make_job):
+def test_jobs_without_requirements_keep_stage_1_order_and_respect_limit(
+    client, store, make_company, make_job
+):
     faire = make_company("Faire")
     cohere = make_company("Cohere")
     j_best = make_job(
@@ -96,8 +98,8 @@ def test_matches_ranked_by_similarity_and_respects_limit(client, store, make_com
     assert [item["job_id"] for item in body["items"]] == [j_best.id, j_mid.id, j_low.id]
     assert body["items"][0]["company_name"] == "Faire"
     assert body["items"][0]["title"] == "Backend Engineer"
-    assert body["items"][0]["score"] == pytest.approx(1.0, abs=1e-5)
-    assert body["items"][1]["score"] == pytest.approx(math.sqrt(0.5), abs=1e-5)
+    assert body["items"][0]["score"] is None
+    assert body["items"][0]["must"] == {"covered": 0, "total": 0}
 
     r_limited = client.get(f"/api/v1/resumes/{resume.id}/matches?limit=2")
     assert r_limited.status_code == 200
@@ -206,16 +208,144 @@ def test_matches_trims_whitespace_location_and_drops_blank(client, store, make_j
     assert {item["job_id"] for item in r_blank.json()["items"]} == {job.id, job_no_loc.id}
 
 
-def test_api_import_does_not_require_numpy_or_torch():
+def test_api_import_does_not_require_torch():
     proc = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import sys, api.main; "
-            "assert 'numpy' not in sys.modules and 'torch' not in sys.modules",
-        ],
+        [sys.executable, "-c", "import sys, api.main; assert 'torch' not in sys.modules"],
         check=False,
         capture_output=True,
         text=True,
     )
     assert proc.returncode == 0, proc.stderr
+
+
+@pytest.fixture
+def add_requirements(db_session):
+    def add(job, *requirements: tuple[str, str]) -> None:
+        for position, (kind, text) in enumerate(requirements):
+            db_session.add(
+                JobChunk(
+                    job_id=job.id,
+                    position=position,
+                    text=text,
+                    kind=kind,
+                    weight=1.0 if kind == "must" else 0.5,
+                    embedding=_basis(5),
+                )
+            )
+        db_session.flush()
+
+    return add
+
+
+POSTED = datetime(2026, 12, 15, tzinfo=UTC)
+
+
+def test_rerank_puts_covered_requirements_above_stage_1_similarity(
+    client, store, make_job, add_requirements
+):
+    nearest = make_job(POSTED, title="Platform Engineer", job_vector=_basis(0))
+    covered = make_job(POSTED, title="API Engineer", job_vector=_basis(0, 1, math.pi / 4))
+    no_requirements = make_job(POSTED, title="Mystery", job_vector=_basis(0))
+    add_requirements(nearest, ("must", "Kubernetes"), ("must", "Kafka"))
+    add_requirements(covered, ("must", "Python"), ("nice", "GraphQL"))
+
+    resume = _ready_resume(store, _basis(0))
+    r = client.get(f"/api/v1/resumes/{resume.id}/matches")
+    items = r.json()["items"]
+    assert [i["job_id"] for i in items] == [covered.id, nearest.id, no_requirements.id]
+    assert items[0]["must"] == {"covered": 1, "total": 1}
+    assert items[0]["nice"] == {"covered": 0, "total": 1}
+    assert items[1]["must"] == {"covered": 0, "total": 2}
+    assert items[0]["score"] > items[1]["score"]
+
+    # The limit applies after reranking, so the best job isn't cut by stage 1 order.
+    top = client.get(f"/api/v1/resumes/{resume.id}/matches?limit=1").json()["items"]
+    assert [i["job_id"] for i in top] == [covered.id]
+
+
+def test_identical_postings_are_folded_into_one(
+    client, store, make_company, make_job, add_requirements
+):
+    brex, other = make_company("Brex"), make_company("Other")
+    places = ["Toronto, ON", "Vancouver, BC", "Toronto, ON"]
+    same = [
+        make_job(POSTED, company=brex, title="GRC Engineer", location_raw=p, job_vector=_basis(0))
+        for p in places
+    ]
+    different_text = make_job(POSTED, company=brex, title="GRC Engineer", job_vector=_basis(0))
+    different_company = make_job(POSTED, company=other, title="GRC Engineer", job_vector=_basis(0))
+    for job in (*same, different_company):
+        add_requirements(job, ("must", "Python"))
+    add_requirements(different_text, ("must", "Python and SQL"))
+
+    resume = _ready_resume(store, _basis(0))
+    items = client.get(f"/api/v1/resumes/{resume.id}/matches").json()["items"]
+    assert {i["job_id"] for i in items} == {same[0].id, different_text.id, different_company.id}
+    folded = next(i for i in items if i["job_id"] == same[0].id)
+    assert folded["also_in"] == ["Vancouver, BC"]
+
+
+def test_match_detail_lists_every_requirement_once(client, store, make_job, add_requirements):
+    job = make_job(POSTED, job_vector=_basis(0))
+    add_requirements(
+        job,
+        ("must", "5+ years of Python"),
+        ("must", "Kubernetes or Terraform"),
+        ("nice", "Enjoys ambiguity"),
+        ("must", "Bachelor's degree"),
+    )
+    resume = _ready_resume(store, _basis(0))
+    r = client.get(f"/api/v1/resumes/{resume.id}/matches/{job.id}")
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["resume_id"], body["job_id"]) == (resume.id, job.id)
+    assert body["must"] == {"covered": 1, "total": 2}
+    assert body["matched"] == [
+        {
+            "requirement": "5+ years of Python",
+            "kind": "must",
+            "skills": ["Python"],
+            "bullet": {
+                "section": "experience",
+                "entry": None,
+                "text": "Built backend APIs in Python",
+            },
+            "years_not_checked": True,
+        }
+    ]
+    assert body["gaps"] == [
+        {
+            "requirement": "Kubernetes or Terraform",
+            "kind": "must",
+            "skills": ["Kubernetes", "Terraform"],
+        }
+    ]
+    assert [u["requirement"] for u in body["unclear"] + body["possible"]] == ["Enjoys ambiguity"]
+    assert body["not_assessed"] == [
+        {"requirement": "Bachelor's degree", "kind": "must", "reason": "degree"}
+    ]
+
+
+def test_match_detail_for_job_without_requirements_is_empty(client, store, make_job):
+    job = make_job(POSTED, job_vector=_basis(0))
+    resume = _ready_resume(store, None)
+    body = client.get(f"/api/v1/resumes/{resume.id}/matches/{job.id}").json()
+    assert body["matched"] == body["possible"] == body["gaps"] == body["unclear"] == []
+    assert body["must"] == {"covered": 0, "total": 0}
+
+
+def test_match_detail_errors(client, store, make_job):
+    job = make_job(POSTED, job_vector=_basis(0))
+    closed = make_job(POSTED, status="closed", job_vector=_basis(0))
+    resume = _ready_resume(store, _basis(0))
+    pending = store.create("other")
+
+    def get(resume_id, job_id):
+        r = client.get(f"/api/v1/resumes/{resume_id}/matches/{job_id}")
+        return r.status_code, r.json().get("error", {}).get("code")
+
+    assert get("0" * 32, job.id) == (404, "not_found")
+    assert get(resume.id, closed.id) == (404, "job_not_found")
+    assert get(resume.id, 999_999_999) == (404, "job_not_found")
+    assert get(pending.id, job.id) == (409, "not_ready")
+    assert get(resume.id, 0)[0] == 422

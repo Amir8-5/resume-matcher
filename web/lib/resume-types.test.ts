@@ -2,10 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import {
   formatExpiry,
-  formatMatchPercent,
   groupBulletsBySection,
   postedAfterIsoDate,
   type ResumeBullet,
+  summarizeSkills,
 } from "./resume-types";
 
 describe("resume-types helpers", () => {
@@ -24,16 +24,27 @@ describe("resume-types helpers", () => {
     expect(groups[2].embedded).toBe(false);
   });
 
-  test("formats expiry and match percentage cleanly", () => {
+  test("formats expiry cleanly", () => {
     expect(formatExpiry(null)).toBeNull();
     expect(formatExpiry(40)).toBe("Expires in less than a minute");
     expect(formatExpiry(60)).toBe("Expires in about 1 minute");
     expect(formatExpiry(3500)).toBe("Expires in about 59 minutes");
+  });
 
-    expect(formatMatchPercent(0.916)).toBe(92);
-    expect(formatMatchPercent(-0.1)).toBe(0);
-    expect(formatMatchPercent(1.2)).toBe(100);
-    expect(formatMatchPercent(Number.NaN)).toBe(0);
+  test("summarizes named skills, must-haves first", () => {
+    const none = { covered: 0, total: 0 };
+    expect(summarizeSkills({ must: { covered: 3, total: 4 }, nice: none })).toEqual({
+      count: "3 of 4",
+      caption: "must-have skills",
+      strong: true,
+    });
+    expect(summarizeSkills({ must: { covered: 1, total: 4 }, nice: none })?.strong).toBe(false);
+    expect(summarizeSkills({ must: none, nice: { covered: 2, total: 2 } })).toEqual({
+      count: "2 of 2",
+      caption: "nice-to-have skills",
+      strong: false,
+    });
+    expect(summarizeSkills({ must: none, nice: none })).toBeNull();
   });
 
   test("computes UTC YYYY-MM-DD cutoff date", () => {
