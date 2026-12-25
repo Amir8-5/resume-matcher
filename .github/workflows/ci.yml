@@ -73,6 +73,8 @@ jobs:
       - run: docker compose up -d --build --wait
       - run: curl -fsS http://localhost:8000/api/v1/healthz
       - run: curl -fsS http://localhost:3000 | grep -q "Resume matcher"
+      # Ready once the worker has loaded its model, a little after the containers are up.
+      - run: curl -fsS --retry 20 --retry-delay 3 http://localhost:3000/api/health
       - if: failure()
         run: docker compose logs
       - if: always()

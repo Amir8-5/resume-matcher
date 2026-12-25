@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from core.settings import get_settings
 
+CONNECT_TIMEOUT = 3  # seconds
+
 
 def sqlalchemy_url(url: str | URL) -> URL:
     """Point a plain postgresql:// URL at the psycopg 3 driver."""
@@ -22,6 +24,8 @@ def sqlalchemy_url(url: str | URL) -> URL:
 
 def make_engine(url: str | URL | None = None, **kwargs: Any) -> Engine:
     kwargs.setdefault("pool_pre_ping", True)
+    # psycopg otherwise tries for two minutes, holding requests while Postgres is down.
+    kwargs.setdefault("connect_args", {"connect_timeout": CONNECT_TIMEOUT})
     return create_engine(sqlalchemy_url(url or get_settings().database_url), **kwargs)
 
 

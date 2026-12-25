@@ -30,7 +30,7 @@ type UploadState =
   | { kind: "uploading"; fileName: string; fileSizeBytes: number }
   | { kind: "wrong-type"; fileName: string }
   | { kind: "too-large"; fileName: string; fileSizeBytes: number }
-  | { kind: "rate-limited"; retryAfterSeconds: number }
+  | { kind: "rate-limited"; message: string }
   | { kind: "error"; message: string };
 
 const ACCEPT_ATTR = [...ACCEPTED_EXTENSIONS, ...ACCEPTED_MIME_TYPES].join(",");
@@ -113,10 +113,9 @@ export function UploadFlow() {
         return;
       }
       if (response.status === 429 || apiErr.code === "busy") {
-        setState({
-          kind: "rate-limited",
-          retryAfterSeconds: parseRetryAfterSeconds(response.headers.get("retry-after")),
-        });
+        const wait = parseRetryAfterSeconds(response.headers.get("retry-after"));
+        const fallback = `Too many uploads right now. Try again in ${formatRetryMinutes(wait)}.`;
+        setState({ kind: "rate-limited", message: extractApiError(payload, fallback).message });
         return;
       }
       setState({ kind: "error", message: apiErr.message });
@@ -226,10 +225,7 @@ export function UploadFlow() {
               className={styles.alertIcon}
               aria-hidden="true"
             />
-            <p>
-              Too many resumes are being read right now. Try again in{" "}
-              {formatRetryMinutes(state.retryAfterSeconds)}.
-            </p>
+            <p>{state.message}</p>
           </div>
         )}
 

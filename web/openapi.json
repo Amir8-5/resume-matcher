@@ -7,6 +7,9 @@
   "paths": {
     "/api/v1/healthz": {
       "get": {
+        "tags": [
+          "health"
+        ],
         "summary": "Healthz",
         "operationId": "healthz_api_v1_healthz_get",
         "responses": {
@@ -20,6 +23,37 @@
                   },
                   "type": "object",
                   "title": "Response Healthz Api V1 Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/readyz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readyz",
+        "operationId": "readyz_api_v1_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Something the site needs is down",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
                 }
               }
             }
@@ -220,7 +254,7 @@
           "resumes"
         ],
         "summary": "Upload Resume",
-        "description": "Queue a resume for parsing. Poll GET /resumes/{id} until status is ready or failed.\n\nUploading the same file again within the hour returns the same resume.",
+        "description": "Queue a resume for parsing. Poll GET /resumes/{id} until status is ready or failed.\n\nUploading the same file again within the hour returns the same resume, and doesn't\ncount as a new one.",
         "operationId": "upload_resume_api_v1_resumes_post",
         "requestBody": {
           "content": {
@@ -284,7 +318,7 @@
             }
           },
           "429": {
-            "description": "Queue full; see Retry-After",
+            "description": "Rate limit or full queue; see Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -453,6 +487,16 @@
           },
           "409": {
             "description": "Still parsing, failed, or edited meanwhile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit; see Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -652,6 +696,16 @@
               }
             }
           },
+          "429": {
+            "description": "Rate limit; see Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -718,6 +772,16 @@
           },
           "409": {
             "description": "Resume is not ready yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit; see Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -1461,6 +1525,38 @@
           "bullet"
         ],
         "title": "PossibleMatch"
+      },
+      "Readiness": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "database": {
+            "type": "boolean",
+            "title": "Database"
+          },
+          "redis": {
+            "type": "boolean",
+            "title": "Redis"
+          },
+          "worker": {
+            "type": "boolean",
+            "title": "Worker"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database",
+          "redis",
+          "worker"
+        ],
+        "title": "Readiness"
       },
       "ResumeOut": {
         "properties": {

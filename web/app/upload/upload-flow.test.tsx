@@ -83,17 +83,27 @@ describe("UploadFlow", () => {
     expect(alert.textContent).toContain("Resumes can be at most 3 pages.");
   });
 
-  test("surfaces 429 rate limit with Retry-After minutes", async () => {
+  test("shows the API's message when the visitor hits a limit", async () => {
+    const message = "Too many new resumes from your network. Try again in 42 minutes.";
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          error: { code: "busy", message: "Lots of resumes are being read right now." },
-        }),
-        {
-          status: 429,
-          headers: { "Content-Type": "application/json", "Retry-After": "120" },
-        },
-      ),
+      new Response(JSON.stringify({ error: { code: "rate_limited", message } }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Retry-After": "2520" },
+      }),
+    );
+
+    render(<UploadFlow />);
+    const input = screen.getByLabelText(/Resume file/i) as HTMLInputElement;
+    const pdf = new File(["%PDF-1.4"], "resume.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [pdf] } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(message);
+  });
+
+  test("falls back to Retry-After minutes for a 429 without a message", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Too many requests", { status: 429, headers: { "Retry-After": "120" } }),
     );
 
     render(<UploadFlow />);
