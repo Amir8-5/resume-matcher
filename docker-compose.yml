@@ -50,7 +50,16 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      # Rate limits; defaults match core.settings.
+      RATE_UPLOAD_ATTEMPTS_PER_HOUR: ${RATE_UPLOAD_ATTEMPTS_PER_HOUR:-30}
+      RATE_RESUMES_PER_HOUR: ${RATE_RESUMES_PER_HOUR:-5}
+      RATE_RESUMES_PER_DAY: ${RATE_RESUMES_PER_DAY:-20}
+      RATE_RESUMES_SITE_PER_HOUR: ${RATE_RESUMES_SITE_PER_HOUR:-200}
+      RATE_BULLET_SAVES_PER_HOUR: ${RATE_BULLET_SAVES_PER_HOUR:-60}
+      RATE_MATCH_SEARCHES_PER_MINUTE: ${RATE_MATCH_SEARCHES_PER_MINUTE:-30}
+      RATE_MATCH_DETAILS_PER_MINUTE: ${RATE_MATCH_DETAILS_PER_MINUTE:-60}
     ports: ["8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }

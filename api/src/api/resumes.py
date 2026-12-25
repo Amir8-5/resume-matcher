@@ -12,10 +12,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 from redis import Redis
+from redis.backoff import NoBackoff
+from redis.retry import Retry
 from starlette.formparsers import MultiPartParser
 from starlette.requests import ClientDisconnect
 
 from api.errors import ApiError, ErrorResponse
+from api.limits import VisitorDep, check_bullet_save, check_new_resume, check_upload_attempt
 from core.levels import Level
 from core.resume_files import MAX_PAGES, MAX_UPLOAD_BYTES, detect_type, pdf_page_count
 from core.resumes import (
@@ -47,10 +50,16 @@ MultiPartParser.spool_max_size = MAX_REQUEST_BYTES
 _redis: Redis | None = None
 
 
+def connect_redis(url: str | None = None) -> Redis:
+    # One quick retry, for a connection Redis has dropped. The default of several with
+    # growing pauses would hold every request for many seconds while Redis is down.
+    return redis_client(url, socket_connect_timeout=2, retry=Retry(NoBackoff(), 1))
+
+
 def get_redis() -> Redis:
     global _redis
     if _redis is None:
-        _redis = redis_client()
+        _redis = connect_redis()
     return _redis
 
 
@@ -211,14 +220,16 @@ UPLOAD_BODY = {
         400: {"model": ErrorResponse, "description": "Empty, unreadable or too many pages"},
         413: {"model": ErrorResponse, "description": "File too large"},
         415: {"model": ErrorResponse, "description": "Not a PDF or DOCX"},
-        429: {"model": ErrorResponse, "description": "Queue full; see Retry-After"},
+        429: {"model": ErrorResponse, "description": "Rate limit or full queue; see Retry-After"},
     },
 )
-async def upload_resume(request: Request, redis: RedisDep) -> UploadAccepted:
+async def upload_resume(request: Request, redis: RedisDep, visitor: VisitorDep) -> UploadAccepted:
     """Queue a resume for parsing. Poll GET /resumes/{id} until status is ready or failed.
 
-    Uploading the same file again within the hour returns the same resume.
+    Uploading the same file again within the hour returns the same resume, and doesn't
+    count as a new one.
     """
+    check_upload_attempt(redis, visitor)
     data = await _read_upload(request)
     if not data:
         raise ApiError(400, "empty", "The file is empty.")
@@ -248,6 +259,7 @@ async def upload_resume(request: Request, redis: RedisDep) -> UploadAccepted:
             "Lots of resumes are being read right now. Try again in a moment.",
             headers={"Retry-After": str(RETRY_AFTER_SECONDS)},
         )
+    check_new_resume(redis, visitor)
     resume = store.create(file_hash)
     enqueue_parse(queue, resume.id, data)
     return UploadAccepted(id=resume.id, status=resume.status)
@@ -271,9 +283,12 @@ def get_resume(resume_id: str, redis: RedisDep) -> ResumeOut:
         400: {"model": ErrorResponse, "description": "Invalid edit"},
         404: {"model": ErrorResponse, "description": "Unknown or expired"},
         409: {"model": ErrorResponse, "description": "Still parsing, failed, or edited meanwhile"},
+        429: {"model": ErrorResponse, "description": "Rate limit; see Retry-After"},
     },
 )
-def edit_bullets(resume_id: str, body: BulletsPatch, redis: RedisDep) -> ResumeOut:
+def edit_bullets(
+    resume_id: str, body: BulletsPatch, redis: RedisDep, visitor: VisitorDep
+) -> ResumeOut:
     """Replace the bullets. Changed and new ones are re-embedded (status embedding → ready)."""
     store = ResumeStore(redis)
     resume = _load(store, resume_id)
@@ -289,6 +304,7 @@ def edit_bullets(resume_id: str, body: BulletsPatch, redis: RedisDep) -> ResumeO
     if resume.version == version:
         return to_out(resume, store)
 
+    check_bullet_save(redis, visitor)
     resume.status = "embedding"
     resume.error = None
     result = store.save(resume, expected_version=version, drop_vectors=stale)

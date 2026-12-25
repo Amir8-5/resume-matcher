@@ -19,10 +19,10 @@ import secrets
 import struct
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from redis import Redis
-from rq import Queue
+from rq import Queue, Worker
 
 from core.levels import Degree, Level
 from core.settings import get_settings
@@ -103,8 +103,8 @@ def new_id() -> str:
     return secrets.token_hex(16)
 
 
-def redis_client(url: str | None = None) -> Redis:
-    return Redis.from_url(url or get_settings().redis_url)
+def redis_client(url: str | None = None, **kwargs: Any) -> Redis:
+    return Redis.from_url(url or get_settings().redis_url, **kwargs)
 
 
 def _key(resume_id: str) -> str:
@@ -345,6 +345,15 @@ REEMBED_JOB = "worker.resumes.jobs.reembed_resume"
 
 def resume_queue(redis: Redis) -> Queue:
     return Queue(QUEUE_NAME, connection=redis)
+
+
+# Seconds; an idle worker checks in every WORKER_TTL - 15. RQ forgets one that died
+# without saying so WORKER_TTL + 60 after its last check-in (its default is 8 minutes).
+WORKER_TTL = 75
+
+
+def has_live_worker(redis: Redis) -> bool:
+    return bool(Worker.all(queue=resume_queue(redis)))
 
 
 def enqueue_parse(queue: Queue, resume_id: str, data: bytes) -> None:

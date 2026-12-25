@@ -20,15 +20,14 @@ import logging
 import sys
 from pathlib import Path
 
-from rq import SimpleWorker
-
 from core.db import session_scope
-from core.resumes import redis_client, resume_queue
+from core.resumes import redis_client
 from worker.coverage.centering import DEFAULT_PATH as CENTERING_PATH
 from worker.coverage.centering import build_centering
 from worker.greenhouse.client import GreenhouseClient
 from worker.greenhouse.ingest import ingest_boards, ingest_file
 from worker.greenhouse.seeds import DEFAULT_SEED_PATH, Board, load_boards
+from worker.queue import make_worker
 from worker.requirements.embed import embed_jobs
 
 log = logging.getLogger("worker")
@@ -39,8 +38,7 @@ def run_forever(burst: bool = False) -> None:
 
     # Load the model before taking jobs, so the first upload doesn't pay for it.
     get_embedder().embed_queries(["warm up"])
-    conn = redis_client()
-    worker = SimpleWorker([resume_queue(conn)], connection=conn)
+    worker = make_worker(redis_client())
     log.info("worker started on queue %s", worker.queue_names())
     worker.work(burst=burst, logging_level="INFO")
 

@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://resume_matcher:resume_matcher@localhost:5433/resume_matcher"
     redis_url: str = "redis://localhost:6379/0"
 
+    # Rate limits, per visitor (IP address) unless noted. See api.limits.
+    rate_upload_attempts_per_hour: int = 30
+    rate_resumes_per_hour: int = 5
+    rate_resumes_per_day: int = 20
+    rate_resumes_site_per_hour: int = 200  # all visitors together
+    rate_bullet_saves_per_hour: int = 60
+    rate_match_searches_per_minute: int = 30
+    rate_match_details_per_minute: int = 60
+
 
 @lru_cache
 def get_settings() -> Settings:

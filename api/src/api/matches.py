@@ -21,6 +21,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from api.errors import ApiError, ErrorResponse
+from api.limits import VisitorDep, check_match_detail, check_match_search
 from api.resumes import get_redis, load_resume
 from core.coverage import Coverage, Judgement, Reason, Requirement, ResumeProfile, score_job
 from core.db import iter_session
@@ -223,6 +224,7 @@ def _candidates(
     responses={
         404: {"model": ErrorResponse, "description": "Unknown or expired resume"},
         409: {"model": ErrorResponse, "description": "Resume is not ready yet"},
+        429: {"model": ErrorResponse, "description": "Rate limit; see Retry-After"},
     },
 )
 def list_matches(
@@ -230,6 +232,7 @@ def list_matches(
     session: SessionDep,
     redis: RedisDep,
     index: VectorIndexDep,
+    visitor: VisitorDep,
     company: Annotated[int | None, Query(ge=1, le=MAX_BIGINT)] = None,
     location: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
     posted_after: date | None = None,
@@ -240,6 +243,7 @@ def list_matches(
     Jobs at another level rank lower; they are never left out."""
     store = ResumeStore(redis)
     resume = _ready_resume(store, resume_id)
+    check_match_search(redis, visitor)
 
     vector = store.resume_vector_list(resume.id)
     if vector is None:
@@ -350,6 +354,7 @@ def _evidence(judgement: Judgement) -> EvidenceBullet:
     responses={
         404: {"model": ErrorResponse, "description": "Unknown or expired resume, or closed job"},
         409: {"model": ErrorResponse, "description": "Resume is not ready yet"},
+        429: {"model": ErrorResponse, "description": "Rate limit; see Retry-After"},
     },
 )
 def get_match(
@@ -357,10 +362,12 @@ def get_match(
     job_id: Annotated[int, Path(ge=1, le=MAX_BIGINT)],
     session: SessionDep,
     redis: RedisDep,
+    visitor: VisitorDep,
 ) -> MatchDetail:
     """Every requirement of one job: what the resume shows, what's missing, what's unclear."""
     store = ResumeStore(redis)
     resume = _ready_resume(store, resume_id)
+    check_match_detail(redis, visitor)
     eligible = session.scalar(
         select(Job.id).where(
             Job.id == job_id,
