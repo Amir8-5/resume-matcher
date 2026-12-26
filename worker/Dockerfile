@@ -17,4 +17,7 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 HF_HOME=/app/hf
 # Bake the embedding model into the image, then never reach Hugging Face at runtime.
 RUN python -c "from core.embedding import Embedder; Embedder().embed_passages(['warm up'])"
 ENV HF_HUB_OFFLINE=1
+# Not root: this container handles files and requests from strangers.
+RUN useradd --create-home --uid 1000 app
+USER app
 CMD ["worker"]
