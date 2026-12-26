@@ -228,7 +228,23 @@ def test_a_huge_cell_span_costs_nothing():
         b"</w:tcPr><w:p><w:r><w:t>Go</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
     )
     data = with_document_xml(lambda xml: xml.replace(b"<w:body>", b"<w:body>" + cell))
-    assert extract_lines(data, "docx") == ["Experience", "Go"]
+    assert extract_lines(data, "docx") == ["Go", "Experience"]
+
+
+def test_docx_tables_stay_under_the_heading_above_them():
+    def build(d):
+        for heading, text in (("Experience", "Built APIs in Go"), ("Skills", "Languages: Go")):
+            d.add_heading(heading, level=1)
+            table = d.add_table(rows=1, cols=1)
+            table.cell(0, 0).text = text
+            table.cell(0, 0).paragraphs[0].style = "List Bullet"
+
+    bullets = split_sections(extract_lines(make_docx(build), "docx"))
+
+    assert [(b.section, b.text) for b in bullets] == [
+        ("experience", "Built APIs in Go"),
+        ("skills", "Languages: Go"),
+    ]
 
 
 def test_text_length_cap():

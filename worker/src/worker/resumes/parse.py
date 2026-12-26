@@ -70,7 +70,7 @@ def _pdf_lines(data: bytes) -> list[str]:
 def _docx_lines(data: bytes) -> list[str]:
     import docx
     from docx.opc.exceptions import PackageNotFoundError
-    from docx.table import _Cell
+    from docx.table import Table, _Cell
 
     if not docx_fits(data):
         raise ResumeError("unreadable", "This Word file is too large once unpacked.")
@@ -91,15 +91,17 @@ def _docx_lines(data: bytes) -> list[str]:
             text = f"• {text}"
         lines.extend(text.splitlines())
 
-    for paragraph in document.paragraphs:
-        add(paragraph)
-    # Template resumes often lay sections out in tables.
-    for table in document.tables:
-        for row in table.rows:
+    # In document order: template resumes often put a section's heading in a paragraph and
+    # its content in the table below it.
+    for block in document.iter_inner_content():
+        if not isinstance(block, Table):
+            add(block)
+            continue
+        for row in block.rows:
             # Not row.cells: it repeats a merged cell once per column it spans, which
             # duplicates its bullets, and a file can claim a span of millions.
             for tc in row._tr.tc_lst:
-                for paragraph in _Cell(tc, table).paragraphs:
+                for paragraph in _Cell(tc, block).paragraphs:
                     add(paragraph)
     return lines
 
