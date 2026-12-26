@@ -14,7 +14,7 @@ import re
 import zipfile
 from dataclasses import dataclass
 
-from core.resume_files import MAX_PAGES, FileType
+from core.resume_files import MAX_PAGES, FileType, docx_fits, pdf_page_count
 from core.resumes import MAX_BULLET_CHARS, MAX_BULLETS, SectionKind
 
 # DOCX has no fixed pages; about three dense pages of text.
@@ -51,14 +51,18 @@ def extract_lines(data: bytes, file_type: FileType) -> list[str]:
 
 def _pdf_lines(data: bytes) -> list[str]:
     from pypdf import PdfReader
-    from pypdf.errors import PdfReadError
+    from pypdf.errors import PyPdfError
 
+    # Counted before pypdf builds the pages, which is unbounded work.
+    count = pdf_page_count(data)
+    if count is None:
+        raise ResumeError("unreadable", "This PDF can't be read.")
+    if count > MAX_PAGES:
+        raise ResumeError("too_many_pages", f"Resumes can be at most {MAX_PAGES} pages.")
     try:
         reader = PdfReader(io.BytesIO(data))
-        if len(reader.pages) > MAX_PAGES:
-            raise ResumeError("too_many_pages", f"Resumes can be at most {MAX_PAGES} pages.")
         text = "\n".join(page.extract_text() or "" for page in reader.pages)
-    except (PdfReadError, ValueError) as exc:
+    except (PyPdfError, ValueError) as exc:
         raise ResumeError("unreadable", "This PDF can't be read.") from exc
     return text.splitlines()
 
@@ -66,7 +70,10 @@ def _pdf_lines(data: bytes) -> list[str]:
 def _docx_lines(data: bytes) -> list[str]:
     import docx
     from docx.opc.exceptions import PackageNotFoundError
+    from docx.table import _Cell
 
+    if not docx_fits(data):
+        raise ResumeError("unreadable", "This Word file is too large once unpacked.")
     try:
         document = docx.Document(io.BytesIO(data))
     except (PackageNotFoundError, KeyError, ValueError, zipfile.BadZipFile) as exc:
@@ -89,8 +96,10 @@ def _docx_lines(data: bytes) -> list[str]:
     # Template resumes often lay sections out in tables.
     for table in document.tables:
         for row in table.rows:
-            for cell in row.cells:
-                for paragraph in cell.paragraphs:
+            # Not row.cells: it repeats a merged cell once per column it spans, which
+            # duplicates its bullets, and a file can claim a span of millions.
+            for tc in row._tr.tc_lst:
+                for paragraph in _Cell(tc, table).paragraphs:
                     add(paragraph)
     return lines
 
