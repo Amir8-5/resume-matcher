@@ -1,3 +1,5 @@
+import logging
+
 import numpy as np
 import pytest
 from fpdf import FPDF
@@ -199,3 +201,55 @@ def test_parse_estimates_the_level_and_edits_keep_it(store, embedder):
     run_reembed(store, embedder, resume.id, resume.version)
     after = store.get(resume.id)
     assert (after.status, after.level, after.detected_level) == ("ready", "junior", "intern")
+
+
+def redis_holds(redis_conn, needle: bytes) -> bool:
+    """Whether any key or value in the test database contains these bytes."""
+    for key in redis_conn.keys():
+        if needle in key or needle in (redis_conn.dump(key) or b""):
+            return True
+    return False
+
+
+SECRET = b"Sam Lee 416-555-0100"
+
+
+def test_a_crashed_parse_leaves_no_file_and_logs_nothing_private(
+    redis_conn, embedder, monkeypatch, caplog
+):
+    def crash(*args):
+        raise RuntimeError("parser bug")
+
+    monkeypatch.setattr(jobs, "_embedder", embedder)
+    monkeypatch.setattr(jobs, "extract_lines", crash)
+    monkeypatch.setattr(logging.getLogger("rq.worker"), "propagate", True)
+    caplog.set_level(logging.INFO)
+    store = ResumeStore(redis_conn)
+    queue = resume_queue(redis_conn)
+    resume = store.create("h")
+
+    # Uncompressible, so Redis's own string compression can't hide it from the search.
+    enqueue_parse(queue, resume.id, b"%PDF-" + SECRET)
+    description = queue.get_jobs()[0].description
+    SimpleWorker([queue], connection=redis_conn).work(burst=True, logging_level="INFO")
+
+    assert store.get(resume.id).status == "failed"
+    assert queue.failed_job_registry.count == 0
+    assert not redis_holds(redis_conn, SECRET)
+    assert "parser bug" in caplog.text  # the failure itself is still logged
+    for text in (caplog.text, description):
+        assert resume.id not in text
+        assert SECRET.decode() not in text
+
+
+def test_deleting_a_queued_resume_deletes_its_file(redis_conn):
+    store = ResumeStore(redis_conn)
+    queue = resume_queue(redis_conn)
+    resume, other = store.create("h1"), store.create("h2")
+    enqueue_parse(queue, resume.id, b"%PDF-first")
+    enqueue_parse(queue, other.id, b"%PDF-second")
+
+    assert store.delete(resume.id)
+
+    assert [job.args[0] for job in queue.get_jobs()] == [other.id]
+    assert len(redis_conn.keys("rq:job:*")) == 1

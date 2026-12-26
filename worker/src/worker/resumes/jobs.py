@@ -49,7 +49,7 @@ def reembed_resume(resume_id: str, version: int) -> None:
 def run_parse(store: ResumeStore, embedder: Embedder, resume_id: str, data: bytes) -> None:
     resume = store.get(resume_id)
     if resume is None:
-        log.info("resume %s expired before parsing", resume_id)
+        log.info("a resume expired or was deleted before parsing")
         return
     resume.status = "parsing"
     store.save(resume, expected_version=0)
@@ -99,7 +99,8 @@ def run_reembed(store: ResumeStore, embedder: Embedder, resume_id: str, version:
             expected_version=version,
         )
         if result == "conflict":
-            log.info("resume %s was edited during re-embedding; newer job will finish", resume_id)
+            # Never log the id: whoever has it can open the resume.
+            log.info("a resume was edited during re-embedding; the newer job will finish")
     except Exception:
         _fail(store, resume_id, "Something went wrong updating this resume.", version)
         raise

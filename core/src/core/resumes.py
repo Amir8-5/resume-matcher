@@ -14,6 +14,7 @@ sessions.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 import struct
@@ -23,6 +24,8 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from redis import Redis
 from rq import Queue, Worker
+from rq.exceptions import NoSuchJobError
+from rq.job import Job
 
 from core.levels import Degree, Level
 from core.settings import get_settings
@@ -272,6 +275,7 @@ class ResumeStore:
         if resume is None:
             return False
         self.redis.delete(_key(resume_id))
+        _drop_parse_job(self.redis, resume_id)
         # Only drop the same-file pointer if it still points at this resume.
         if self.redis.get(_hash_key(resume.file_hash)) == resume_id.encode():
             self.redis.delete(_hash_key(resume.file_hash))
@@ -356,16 +360,33 @@ def has_live_worker(redis: Redis) -> bool:
     return bool(Worker.all(queue=resume_queue(redis)))
 
 
+def _parse_job_id(resume_id: str) -> str:
+    # RQ logs job ids, and a resume's id is what grants access to it, so only a hash.
+    return "parse-" + hashlib.sha256(resume_id.encode()).hexdigest()[:32]
+
+
+def _drop_parse_job(redis: Redis, resume_id: str) -> None:
+    """Remove a parse job that is still queued: its payload is the resume file."""
+    try:
+        Job.fetch(_parse_job_id(resume_id), connection=redis).delete()
+    except NoSuchJobError:
+        pass
+
+
 def enqueue_parse(queue: Queue, resume_id: str, data: bytes) -> None:
-    # The file rides in the job payload. result_ttl=0 drops the job once it succeeds;
-    # failure_ttl keeps a failed one (with its payload) only as long as the resume.
+    # The file rides in the job payload. result_ttl=0 and failure_ttl=0 drop the job, and
+    # the file with it, as soon as it has run; a failure's traceback is in the worker's log.
+    # RQ logs the description, which defaults to the call with its arguments: the resume's
+    # id and the start of the file.
     queue.enqueue(
         PARSE_JOB,
         resume_id,
         data,
+        job_id=_parse_job_id(resume_id),
+        description="parse a resume",
         job_timeout=PARSE_TIMEOUT,
         result_ttl=0,
-        failure_ttl=RESUME_TTL,
+        failure_ttl=0,
         ttl=RESUME_TTL,
     )
 
@@ -375,8 +396,9 @@ def enqueue_reembed(queue: Queue, resume_id: str, version: int) -> None:
         REEMBED_JOB,
         resume_id,
         version,
+        description="re-embed a resume",
         job_timeout=PARSE_TIMEOUT,
         result_ttl=0,
-        failure_ttl=RESUME_TTL,
+        failure_ttl=0,
         ttl=RESUME_TTL,
     )
