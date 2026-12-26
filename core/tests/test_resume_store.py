@@ -1,6 +1,6 @@
 import numpy as np
 
-from core.resumes import Bullet, ResumeStore
+from core.resumes import Bullet, ResumeStore, upload_hash
 
 
 def unit(*values: float) -> np.ndarray:
@@ -18,6 +18,15 @@ def test_create_get_and_find_by_hash(redis_conn):
     assert store.find_by_hash("abc123").id == resume.id
     assert store.find_by_hash("other") is None
     assert 0 < store.expires_in(resume.id) <= 3600
+
+
+def test_upload_hash_depends_on_the_visitor_and_the_file():
+    mine = upload_hash("203.0.113.7", b"%PDF-")
+    assert mine == upload_hash("203.0.113.7", b"%PDF-")
+    assert mine != upload_hash("203.0.113.8", b"%PDF-")
+    assert mine != upload_hash("203.0.113.7", b"%PDF-2")
+    # The boundary between the two counts, not only the bytes in a row.
+    assert upload_hash("203.0.113.7", b"8x") != upload_hash("203.0.113.78", b"x")
 
 
 def test_failed_resume_is_not_reused_for_the_same_file(redis_conn):

@@ -5,7 +5,6 @@ hour (core.resumes); the worker parses and embeds them from the RQ queue. Errors
 {"error": {"code", "message"}} so the web app can show the message as-is.
 """
 
-import hashlib
 import re
 from typing import Annotated
 
@@ -44,6 +43,7 @@ from core.resumes import (
     enqueue_reembed,
     redis_client,
     resume_queue,
+    upload_hash,
 )
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
@@ -234,7 +234,7 @@ async def upload_resume(request: Request, redis: RedisDep, visitor: VisitorDep) 
     """Queue a resume for parsing. Poll GET /resumes/{id} until status is ready or failed.
 
     Uploading the same file again within the hour returns the same resume, and doesn't
-    count as a new one.
+    count as a new one. That holds per visitor: nobody is given someone else's resume.
     """
     # Only reading the body is async. The rest (Redis, opening the file) blocks, so it runs
     # in a thread; on the event loop, one slow file would stall every other request.
@@ -261,7 +261,7 @@ def _accept_upload(redis: Redis, visitor: str, data: bytes) -> UploadAccepted:
         raise ApiError(400, "unreadable", "This Word file is too large once unpacked.")
 
     store = ResumeStore(redis)
-    file_hash = hashlib.sha256(data).hexdigest()
+    file_hash = upload_hash(visitor, data)
     existing = store.find_by_hash(file_hash)
     if existing is not None:
         return UploadAccepted(id=existing.id, status=existing.status)

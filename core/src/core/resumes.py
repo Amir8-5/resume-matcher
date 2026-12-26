@@ -5,8 +5,10 @@ One Redis hash per resume, `resume:{id}`, expiring RESUME_TTL seconds after uplo
 - `level`: the level the user picked, if any;
 - `vec:{bullet_id}`: float32 bytes of an embedded bullet;
 - `vector`: float32 bytes of the resume vector (normalized mean of its bullet vectors).
-`resume-hash:{sha256}` points at the resume parsed from that file, so the same upload
-within the hour is answered without parsing again. The file itself is never stored.
+`resume-hash:{upload_hash}` points at the resume a visitor got for a file, so the same
+upload from them within the hour is answered without parsing again. The visitor is part of
+the hash: someone else with the same file gets a resume of their own, since an id lets its
+holder read, edit and delete. The file itself is never stored.
 
 The id is a random 128-bit token: knowing it is what grants access until step 6 adds
 sessions.
@@ -68,6 +70,7 @@ class Bullet:
 class Resume:
     id: str
     status: Status
+    # From upload_hash: the visitor and the file together.
     file_hash: str
     created_at: str
     error: str | None = None
@@ -112,6 +115,11 @@ def redis_client(url: str | None = None, **kwargs: Any) -> Redis:
 
 def _key(resume_id: str) -> str:
     return f"resume:{resume_id}"
+
+
+def upload_hash(visitor: str, data: bytes) -> str:
+    """Identifies one visitor's upload of one file, without storing either."""
+    return hashlib.sha256(visitor.encode() + b"\0" + data).hexdigest()
 
 
 def _hash_key(file_hash: str) -> str:

@@ -106,7 +106,7 @@ export interface paths {
          * @description Queue a resume for parsing. Poll GET /resumes/{id} until status is ready or failed.
          *
          *     Uploading the same file again within the hour returns the same resume, and doesn't
-         *     count as a new one.
+         *     count as a new one. That holds per visitor: nobody is given someone else's resume.
          */
         post: operations["upload_resume_api_v1_resumes_post"];
         delete?: never;
