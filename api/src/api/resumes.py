@@ -10,6 +10,7 @@ import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from redis import Redis
 from redis.backoff import NoBackoff
@@ -20,7 +21,13 @@ from starlette.requests import ClientDisconnect
 from api.errors import ApiError, ErrorResponse
 from api.limits import VisitorDep, check_bullet_save, check_new_resume, check_upload_attempt
 from core.levels import Level
-from core.resume_files import MAX_PAGES, MAX_UPLOAD_BYTES, detect_type, pdf_page_count
+from core.resume_files import (
+    MAX_PAGES,
+    MAX_UPLOAD_BYTES,
+    detect_type,
+    docx_fits,
+    pdf_page_count,
+)
 from core.resumes import (
     MAX_BULLET_CHARS,
     MAX_BULLETS,
@@ -229,8 +236,14 @@ async def upload_resume(request: Request, redis: RedisDep, visitor: VisitorDep) 
     Uploading the same file again within the hour returns the same resume, and doesn't
     count as a new one.
     """
-    check_upload_attempt(redis, visitor)
+    # Only reading the body is async. The rest (Redis, opening the file) blocks, so it runs
+    # in a thread; on the event loop, one slow file would stall every other request.
+    await run_in_threadpool(check_upload_attempt, redis, visitor)
     data = await _read_upload(request)
+    return await run_in_threadpool(_accept_upload, redis, visitor, data)
+
+
+def _accept_upload(redis: Redis, visitor: str, data: bytes) -> UploadAccepted:
     if not data:
         raise ApiError(400, "empty", "The file is empty.")
     if len(data) > MAX_UPLOAD_BYTES:
@@ -244,6 +257,8 @@ async def upload_resume(request: Request, redis: RedisDep, visitor: VisitorDep) 
             raise ApiError(400, "unreadable", "This PDF can't be read.")
         if pages > MAX_PAGES:
             raise ApiError(400, "too_many_pages", f"Resumes can be at most {MAX_PAGES} pages.")
+    elif not docx_fits(data):
+        raise ApiError(400, "unreadable", "This Word file is too large once unpacked.")
 
     store = ResumeStore(redis)
     file_hash = hashlib.sha256(data).hexdigest()
