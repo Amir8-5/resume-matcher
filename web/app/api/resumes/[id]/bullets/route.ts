@@ -1,11 +1,12 @@
 import { editBullets, type BulletInput } from "@/lib/api/resumes";
 import { toResponse } from "@/lib/api/result";
+import { readJson } from "@/lib/request-body";
 
 export async function PATCH(request: Request, ctx: RouteContext<"/api/resumes/[id]/bullets">) {
   const { id } = await ctx.params;
   let bullets: BulletInput[];
   try {
-    ({ bullets } = (await request.json()) as { bullets: BulletInput[] });
+    ({ bullets } = (await readJson(request)) as { bullets: BulletInput[] });
   } catch {
     return toResponse({
       ok: false,

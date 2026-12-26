@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 BASE_URL = "https://boards-api.greenhouse.io/v1/boards"
 USER_AGENT = "resume-matcher/0.1"
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+# The longest we let a server's Retry-After hold up the run, in seconds.
+MAX_RETRY_AFTER = 60.0
 
 
 @dataclass
@@ -75,7 +77,7 @@ class GreenhouseClient:
         response.raise_for_status()
         return BoardFetch(
             status="ok",
-            jobs=response.json().get("jobs", []),
+            jobs=board_jobs(response.json()),
             etag=response.headers.get("etag"),
         )
 
@@ -89,9 +91,16 @@ class GreenhouseClient:
         self._last_request = now
 
 
+def board_jobs(body: Any) -> list[dict[str, Any]]:
+    """The job list of a board response. Ingestion closes every job that isn't in it, so a
+    body without a list must fail instead of reading as an empty board."""
+    jobs = body.get("jobs") if isinstance(body, dict) else None
+    if not isinstance(jobs, list):
+        raise ValueError("board response has no job list")
+    return jobs
+
+
 def _retry_after(response: httpx.Response) -> float | None:
-    value = response.headers.get("retry-after")
-    try:
-        return float(value) if value is not None else None
-    except ValueError:
-        return None
+    value = response.headers.get("retry-after", "")
+    # Digits only: the header can also be a date, and float() would accept "nan" or "-5".
+    return min(float(value), MAX_RETRY_AFTER) if value.isascii() and value.isdigit() else None

@@ -63,3 +63,24 @@ def test_spaces_requests_out() -> None:
     client.fetch_board("b")
     # The fake clock advances 0.1s per call, so the second request waits ~0.9s.
     assert sleeps and 0.8 <= sleeps[0] <= 1.0
+
+
+@pytest.mark.parametrize("body", [{}, {"error": "maintenance"}, {"jobs": None}, []])
+def test_a_200_without_a_job_list_is_an_error_not_an_empty_board(body) -> None:
+    with pytest.raises(ValueError, match="no job list"):
+        make_client(lambda r: httpx.Response(200, json=body)).fetch_board("faire")
+
+
+@pytest.mark.parametrize(
+    ("header", "waits"), [("7", 7), ("86400", 60), ("-5", 2), ("nan", 2), ("Wed, 21 Oct", 2)]
+)
+def test_retry_after_is_capped_and_ignored_when_odd(header: str, waits: float) -> None:
+    responses = iter(
+        [
+            httpx.Response(503, headers={"Retry-After": header}),
+            httpx.Response(200, json={"jobs": []}),
+        ]
+    )
+    sleeps: list[float] = []
+    make_client(lambda r: next(responses), sleeps).fetch_board("faire")
+    assert waits in sleeps

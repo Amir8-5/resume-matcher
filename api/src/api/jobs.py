@@ -3,18 +3,21 @@
 from datetime import UTC, date, datetime, time
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from api.cursor import Cursor, encode_cursor, parse_cursor
 from api.schemas import (
+    MAX_BIGINT,
     CompanyFilter,
+    CompanyParam,
     ErrorDetail,
     FiltersResponse,
     JobDetail,
     JobListItem,
     JobListResponse,
+    LocationParam,
 )
 from core.db import iter_session
 from core.models import Company, Job
@@ -44,8 +47,8 @@ def after_cursor(cursor: Cursor):
 def list_jobs(
     session: SessionDep,
     cursor: Annotated[Cursor | None, Depends(parse_cursor)],
-    company: int | None = None,
-    location: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    company: CompanyParam = None,
+    location: LocationParam = None,
     posted_after: date | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> JobListResponse:
@@ -109,7 +112,7 @@ def make_snippet(text: str | None, limit: int = SNIPPET_CHARS) -> str | None:
     response_model=JobDetail,
     responses={404: {"model": ErrorDetail, "description": "Job not found"}},
 )
-def get_job(job_id: int, session: SessionDep) -> JobDetail:
+def get_job(job_id: Annotated[int, Path(ge=1, le=MAX_BIGINT)], session: SessionDep) -> JobDetail:
     row = session.execute(
         select(Job, Company.name)
         .join(Company, Company.id == Job.company_id)

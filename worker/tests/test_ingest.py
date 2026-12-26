@@ -3,12 +3,13 @@ import json
 from contextlib import contextmanager
 from pathlib import Path
 
+import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from core.models import Company, Job, RawPosting
-from worker.greenhouse.client import BoardFetch
+from worker.greenhouse.client import BoardFetch, GreenhouseClient
 from worker.greenhouse.ingest import ingest_boards, ingest_file, store_board, sync_companies
 from worker.greenhouse.seeds import Board
 
@@ -152,3 +153,14 @@ def test_stored_etag_is_sent_unless_forced(db_session: Session, scope) -> None:
 def test_ingest_file(db_session: Session, scope) -> None:
     stats = ingest_file(Board("example", "Example Co"), FIXTURE, scope)
     assert (stats.inserted, stats.canada) == (3, 2)
+
+
+def test_a_broken_response_closes_no_jobs(db_session, scope, company) -> None:
+    store_board(db_session, company, fixture_jobs(), etag='W/"old"')
+    http = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={})))
+
+    run = ingest_boards([Board("example", "Example Co")], GreenhouseClient(http=http), scope)
+
+    assert [b.status for b in run.boards] == ["error"]
+    assert {j.status for j in jobs_by_id(db_session).values()} == {"open"}
+    assert company.etag == 'W/"old"'  # so the next run fetches the board again

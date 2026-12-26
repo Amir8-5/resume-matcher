@@ -1,11 +1,12 @@
 import { type Level, setLevel } from "@/lib/api/resumes";
 import { toResponse } from "@/lib/api/result";
+import { readJson } from "@/lib/request-body";
 
 export async function PATCH(request: Request, ctx: RouteContext<"/api/resumes/[id]/level">) {
   const { id } = await ctx.params;
   let level: Level | null;
   try {
-    ({ level } = (await request.json()) as { level: Level | null });
+    ({ level } = (await readJson(request)) as { level: Level | null });
   } catch {
     return toResponse({
       ok: false,

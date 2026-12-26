@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from core.models import Company, Job, RawPosting
 from worker.greenhouse import SOURCE
-from worker.greenhouse.client import BoardFetch, GreenhouseClient
+from worker.greenhouse.client import BoardFetch, GreenhouseClient, board_jobs
 from worker.greenhouse.normalize import normalize_job
 from worker.greenhouse.seeds import Board
 
@@ -227,7 +227,7 @@ def ingest_file(
     session_scope: Callable[[], AbstractContextManager[Session]],
 ) -> BoardStats:
     """Load a saved board response ({"jobs": [...]}) instead of calling Greenhouse."""
-    jobs = json.loads(path.read_text(encoding="utf-8")).get("jobs", [])
+    jobs = board_jobs(json.loads(path.read_text(encoding="utf-8")))
     with session_scope() as session:
         company = sync_companies(session, [board])[board.token]
         return store_board(session, company, jobs, etag=None)

@@ -1,12 +1,13 @@
 """Parser tests. Files are generated here (fpdf2, python-docx): no resumes are committed."""
 
 import io
+import zipfile
 
 import docx
 import pytest
 from fpdf import FPDF
 
-from core.resume_files import detect_type, pdf_page_count
+from core.resume_files import MAX_DOCX_UNPACKED_BYTES, detect_type, docx_fits, pdf_page_count
 from worker.resumes.parse import (
     ParsedBullet,
     ResumeError,
@@ -181,6 +182,80 @@ def test_docx_list_paragraphs_become_bullets():
         "Cut latency by 40% with Redis",
     ]
     assert by_section(bullets, "skills") == ["Languages: Python, Go"]
+
+
+def with_document_xml(edit) -> bytes:
+    """A .docx whose word/document.xml went through `edit`."""
+    source = zipfile.ZipFile(io.BytesIO(make_docx(lambda d: d.add_paragraph("Experience"))))
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for name in source.namelist():
+            data = source.read(name)
+            target.writestr(name, edit(data) if name == "word/document.xml" else data)
+    return out.getvalue()
+
+
+def test_a_zip_bomb_is_refused_without_unpacking_it():
+    padding = b" " * (MAX_DOCX_UNPACKED_BYTES + 1)
+    bomb = with_document_xml(lambda xml: xml.replace(b"<w:body>", b"<w:body>" + padding))
+    assert len(bomb) < 100_000  # small enough to upload
+
+    assert not docx_fits(bomb)
+    with pytest.raises(ResumeError) as err:
+        extract_lines(bomb, "docx")
+    assert err.value.code == "unreadable"
+
+    assert docx_fits(make_docx(lambda d: d.add_paragraph("Experience")))
+
+
+def test_a_merged_table_cell_is_read_once():
+    def build(d):
+        d.add_heading("Experience", level=1)
+        table = d.add_table(rows=1, cols=3)
+        cell = table.cell(0, 0).merge(table.cell(0, 2))
+        cell.text = "Built a billing service in Go"
+        cell.paragraphs[0].style = "List Bullet"
+
+    assert extract_lines(make_docx(build), "docx") == [
+        "Experience",
+        "• Built a billing service in Go",
+    ]
+
+
+def test_a_huge_cell_span_costs_nothing():
+    cell = (
+        b'<w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2000000000"/>'
+        b"</w:tcPr><w:p><w:r><w:t>Go</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+    )
+    data = with_document_xml(lambda xml: xml.replace(b"<w:body>", b"<w:body>" + cell))
+    assert extract_lines(data, "docx") == ["Go", "Experience"]
+
+
+def test_docx_tables_stay_under_the_heading_above_them():
+    def build(d):
+        for heading, text in (("Experience", "Built APIs in Go"), ("Skills", "Languages: Go")):
+            d.add_heading(heading, level=1)
+            table = d.add_table(rows=1, cols=1)
+            table.cell(0, 0).text = text
+            table.cell(0, 0).paragraphs[0].style = "List Bullet"
+
+    bullets = split_sections(extract_lines(make_docx(build), "docx"))
+
+    assert [(b.section, b.text) for b in bullets] == [
+        ("experience", "Built APIs in Go"),
+        ("skills", "Languages: Go"),
+    ]
+
+
+def test_characters_that_cannot_be_sent_are_dropped(monkeypatch):
+    lines = ["Experience", "Built \ud835 a \x00parser", "Zoë — naïve 日本 🚀"]
+    monkeypatch.setattr("worker.resumes.parse._pdf_lines", lambda data: lines)
+
+    assert extract_lines(b"%PDF-", "pdf") == [
+        "Experience",
+        "Built  a parser",
+        "Zoë — naïve 日本 🚀",
+    ]
 
 
 def test_text_length_cap():

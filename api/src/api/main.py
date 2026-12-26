@@ -1,7 +1,9 @@
 from fastapi import APIRouter, FastAPI
+from fastapi.exceptions import RequestValidationError
 
 from api import health, jobs, matches, resumes
-from api.errors import ApiError, api_error_handler
+from api.body_limit import BodyLimitMiddleware
+from api.errors import ApiError, api_error_handler, validation_error_handler
 
 API_PREFIX = "/api/v1"
 
@@ -14,6 +16,8 @@ app = FastAPI(
 )
 
 app.add_exception_handler(ApiError, api_error_handler)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
+app.add_middleware(BodyLimitMiddleware, skip=f"{API_PREFIX}/resumes")
 
 router = APIRouter(prefix=API_PREFIX)
 router.include_router(health.router)

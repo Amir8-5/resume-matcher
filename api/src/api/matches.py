@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from api.errors import ApiError, ErrorResponse
 from api.limits import VisitorDep, check_match_detail, check_match_search
 from api.resumes import get_redis, load_resume
+from api.schemas import MAX_BIGINT, CompanyParam, LocationParam
 from core.coverage import Coverage, Judgement, Reason, Requirement, ResumeProfile, score_job
 from core.db import iter_session
 from core.levels import (
@@ -43,7 +44,6 @@ router = APIRouter(prefix="/resumes", tags=["matches"])
 
 SessionDep = Annotated[Session, Depends(iter_session)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
-MAX_BIGINT = (1 << 63) - 1
 # How many of the nearest jobs stage 2 reranks, overall and again at the resume's level.
 CANDIDATES = 200
 
@@ -233,8 +233,8 @@ def list_matches(
     redis: RedisDep,
     index: VectorIndexDep,
     visitor: VisitorDep,
-    company: Annotated[int | None, Query(ge=1, le=MAX_BIGINT)] = None,
-    location: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
+    company: CompanyParam = None,
+    location: LocationParam = None,
     posted_after: date | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
 ) -> MatchListResponse:

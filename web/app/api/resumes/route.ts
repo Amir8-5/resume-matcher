@@ -1,10 +1,12 @@
 // Browser → Next → API for resume uploads: the API is only reachable server-side.
 import { MAX_UPLOAD_BYTES, uploadResume } from "@/lib/api/resumes";
 import { toResponse } from "@/lib/api/result";
+import { readBody } from "@/lib/request-body";
 
 export async function POST(request: Request): Promise<Response> {
-  const length = Number(request.headers.get("content-length") ?? 0);
-  if (length > MAX_UPLOAD_BYTES + 64 * 1024) {
+  // Multipart boundaries and headers come on top of the file itself.
+  const body = await readBody(request, MAX_UPLOAD_BYTES + 64 * 1024);
+  if (body === null) {
     return toResponse({
       ok: false,
       status: 413,
@@ -14,7 +16,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   let file: FormDataEntryValue | null = null;
   try {
-    file = (await request.formData()).get("file");
+    const contentType = request.headers.get("content-type") ?? "";
+    const form = await new Response(body, { headers: { "Content-Type": contentType } }).formData();
+    file = form.get("file");
   } catch {
     // Not multipart.
   }
