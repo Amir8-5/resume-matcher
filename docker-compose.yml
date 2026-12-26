@@ -12,7 +12,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-resume_matcher}
       POSTGRES_DB: ${POSTGRES_DB:-resume_matcher}
     # Host port 5433 so it doesn't collide with a locally installed Postgres on 5432.
-    ports: ["${POSTGRES_HOST_PORT:-5433}:5432"]
+    # 127.0.0.1: only this machine can connect, not the rest of the network.
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro
@@ -29,7 +30,9 @@ services:
     # /data in RAM too, so not even a manual SAVE reaches disk.
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     tmpfs: ["/data"]
-    ports: ["6379:6379"]
+    # This machine only. Redis has no password and RQ jobs are pickles, so anyone who can
+    # write to it can run code in the worker.
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -60,7 +63,8 @@ services:
       RATE_BULLET_SAVES_PER_HOUR: ${RATE_BULLET_SAVES_PER_HOUR:-60}
       RATE_MATCH_SEARCHES_PER_MINUTE: ${RATE_MATCH_SEARCHES_PER_MINUTE:-30}
       RATE_MATCH_DETAILS_PER_MINUTE: ${RATE_MATCH_DETAILS_PER_MINUTE:-60}
-    ports: ["8000:8000"]
+    # This machine only: the api trusts the X-Client-IP header (see api.limits).
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
