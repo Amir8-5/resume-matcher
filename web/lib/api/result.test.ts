@@ -38,6 +38,7 @@ describe("toResponse", () => {
   it("sends data, 204s and errors", async () => {
     const ok = toResponse({ ok: true, status: 202, data: { id: "a", status: "queued" } });
     expect(ok.status).toBe(202);
+    expect(ok.headers.get("Cache-Control")).toBe("no-store");
     expect(await ok.json()).toEqual({ id: "a", status: "queued" });
 
     expect(toResponse({ ok: true, status: 204, data: undefined }).status).toBe(204);

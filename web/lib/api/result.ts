@@ -39,10 +39,12 @@ export function failure<T>(
 
 /** The Response a route handler sends to the browser for a result. */
 export function toResponse<T>(result: ApiResult<T>): Response {
+  // Resume text must not be kept by the browser or anything in between.
+  const headers: Record<string, string> = { "Cache-Control": "no-store" };
   if (result.ok) {
-    if (result.status === 204) return new Response(null, { status: 204 });
-    return Response.json(result.data, { status: result.status });
+    if (result.status === 204) return new Response(null, { status: 204, headers });
+    return Response.json(result.data, { status: result.status, headers });
   }
-  const headers: HeadersInit = result.retryAfter ? { "Retry-After": result.retryAfter } : {};
+  if (result.retryAfter) headers["Retry-After"] = result.retryAfter;
   return Response.json({ error: result.error }, { status: result.status, headers });
 }
