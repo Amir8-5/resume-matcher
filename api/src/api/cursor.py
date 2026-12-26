@@ -12,6 +12,8 @@ from datetime import datetime
 
 from fastapi import HTTPException
 
+from api.schemas import MAX_BIGINT
+
 
 @dataclass(frozen=True)
 class Cursor:
@@ -32,13 +34,13 @@ def decode_cursor(token: str) -> Cursor:
     try:
         raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
         data = json.loads(raw)
-    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("not a cursor") from exc
     if not isinstance(data, dict) or set(data) != {"p", "i"}:
         raise ValueError("wrong keys")
     i, p = data["i"], data["p"]
     # bool is a subclass of int in Python, so reject it explicitly.
-    if not isinstance(i, int) or isinstance(i, bool) or i < 1:
+    if not isinstance(i, int) or isinstance(i, bool) or not 1 <= i <= MAX_BIGINT:
         raise ValueError("bad id")
     if p is None:
         return Cursor(posted_at=None, id=i)

@@ -1,7 +1,10 @@
+import base64
 from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+
+from api.cursor import Cursor, encode_cursor
 
 T1 = datetime(2026, 12, 1, tzinfo=UTC)
 T2 = datetime(2026, 11, 20, 14, 3, 7, 123456, tzinfo=UTC)
@@ -78,3 +81,21 @@ def test_bad_cursor_is_400(client) -> None:
     response = client.get("/api/v1/jobs?cursor=hello")
     assert response.status_code == 400
     assert response.json() == {"detail": "Invalid cursor"}
+
+
+HUGE = 10**20  # more than Postgres's bigint holds
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        (f"/jobs/{HUGE}", 422),
+        (f"/jobs?company={HUGE}", 422),
+        ("/jobs?location=%00", 422),
+        (f"/jobs?cursor={encode_cursor(Cursor(posted_at=None, id=HUGE))}", 400),
+        ("/jobs?cursor=" + base64.urlsafe_b64encode(b"[" * 30_000).decode(), 400),
+    ],
+    ids=["job id", "company", "location", "cursor id", "nested cursor"],
+)
+def test_values_postgres_or_json_cannot_take_are_refused(client, path: str, status: int) -> None:
+    assert client.get(f"/api/v1{path}").status_code == status

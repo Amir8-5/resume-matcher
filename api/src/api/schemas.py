@@ -2,9 +2,26 @@
 that the web app's generated TypeScript client is built from."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from fastapi import Query
+from pydantic import AfterValidator, BaseModel
+
+# The largest number Postgres can compare an id with; anything above is an error there.
+MAX_BIGINT = (1 << 63) - 1
+
+
+def _no_nul(value: str) -> str:
+    if "\x00" in value:  # Postgres text can't hold one
+        raise ValueError("must not contain a NUL character")
+    return value
+
+
+# Shared by the jobs list and the matches list.
+CompanyParam = Annotated[int | None, Query(ge=1, le=MAX_BIGINT)]
+LocationParam = Annotated[
+    Annotated[str, AfterValidator(_no_nul)] | None, Query(min_length=1, max_length=100)
+]
 
 
 class JobListItem(BaseModel):
