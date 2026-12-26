@@ -258,7 +258,7 @@
           "resumes"
         ],
         "summary": "Upload Resume",
-        "description": "Queue a resume for parsing. Poll GET /resumes/{id} until status is ready or failed.\n\nUploading the same file again within the hour returns the same resume, and doesn't\ncount as a new one.",
+        "description": "Queue a resume for parsing. Poll GET /resumes/{id} until status is ready or failed.\n\nUploading the same file again within the hour returns the same resume, and doesn't\ncount as a new one. That holds per visitor: nobody is given someone else's resume.",
         "operationId": "upload_resume_api_v1_resumes_post",
         "requestBody": {
           "content": {

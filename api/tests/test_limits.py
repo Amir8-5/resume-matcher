@@ -9,7 +9,7 @@ from api.limits import format_wait, visitor_id
 from api.main import app
 from api.resumes import get_redis
 from core.db import iter_session
-from core.resumes import ResumeStore, resume_queue
+from core.resumes import Bullet, ResumeStore, resume_queue
 from core.settings import get_settings
 
 
@@ -168,3 +168,52 @@ def test_match_searches_and_details(client, redis_conn, limits):
     # Opening a job has its own counter (404: no such job, but the request was let in).
     assert client.get(f"{url}/1").status_code == 404
     assert client.get(f"{url}/1").status_code == 429
+
+
+ALICE, BOB = "203.0.113.7", "203.0.113.8"
+
+
+def test_two_visitors_with_the_same_file_get_separate_resumes(client, redis_conn):
+    alices = upload(as_visitor(client, ALICE), pdf(1)).json()["id"]
+    bobs = upload(as_visitor(client, BOB), pdf(1)).json()["id"]
+
+    assert alices != bobs
+    assert len(resume_queue(redis_conn)) == 2
+    # Each still gets their own back.
+    assert upload(as_visitor(client, ALICE), pdf(1)).json()["id"] == alices
+    assert upload(as_visitor(client, BOB), pdf(1)).json()["id"] == bobs
+    assert len(resume_queue(redis_conn)) == 2
+
+
+def test_edits_and_deletes_do_not_reach_the_other_visitor(client, redis_conn):
+    store = ResumeStore(redis_conn)
+    ids = {ip: upload(as_visitor(client, ip), pdf(1)).json()["id"] for ip in (ALICE, BOB)}
+    for resume_id in ids.values():
+        resume = store.get(resume_id)
+        resume.status = "ready"
+        resume.bullets = [Bullet(1, "skills", "Languages: Go")]
+        store.save(resume)
+
+    edit = {"bullets": [{"id": 1, "section": "skills", "text": "Alice's private note"}]}
+    assert client.patch(f"/api/v1/resumes/{ids[ALICE]}/bullets", json=edit).status_code == 202
+    assert "Alice" not in client.get(f"/api/v1/resumes/{ids[BOB]}").text
+
+    assert client.delete(f"/api/v1/resumes/{ids[ALICE]}").status_code == 204
+    assert client.get(f"/api/v1/resumes/{ids[BOB]}").status_code == 200
+    # Bob's reuse survives Alice's delete, and Alice starts over with a new resume.
+    assert upload(as_visitor(client, BOB), pdf(1)).json()["id"] == ids[BOB]
+    assert upload(as_visitor(client, ALICE), pdf(1)).json()["id"] not in ids.values()
+
+
+def test_one_home_network_is_one_visitor_for_reuse_too(client):
+    first = upload(as_visitor(client, "2001:db8:1:2:aaaa::1"), pdf(1)).json()["id"]
+    assert upload(as_visitor(client, "2001:db8:1:2:bbbb::9"), pdf(1)).json()["id"] == first
+    assert upload(as_visitor(client, "2001:db8:1:3::1"), pdf(1)).json()["id"] != first
+
+
+def test_a_file_someone_else_uploaded_counts_as_new_for_you(client, limits):
+    limits(rate_resumes_per_hour=1)
+    assert upload(as_visitor(client, ALICE), pdf(1)).status_code == 202
+    as_visitor(client, BOB)
+    assert upload(client, pdf(1)).status_code == 202
+    assert upload(client, pdf(2)).status_code == 429
