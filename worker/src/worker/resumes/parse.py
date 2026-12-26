@@ -22,6 +22,10 @@ MAX_TEXT_CHARS = 15_000
 MIN_WORDS = 2
 
 
+# PDF fonts can map glyphs to NUL or to half a surrogate pair, which can't be sent as UTF-8.
+_UNPRINTABLE = re.compile("[\x00\ud800-\udfff]")
+
+
 class ResumeError(Exception):
     """A resume we refuse or can't read; `code` goes into the API's error shape."""
 
@@ -40,6 +44,7 @@ class ParsedBullet:
 
 def extract_lines(data: bytes, file_type: FileType) -> list[str]:
     lines = _pdf_lines(data) if file_type == "pdf" else _docx_lines(data)
+    lines = [_UNPRINTABLE.sub("", line) for line in lines]
     if sum(len(line) for line in lines) > MAX_TEXT_CHARS:
         raise ResumeError("too_long", "The resume is too long; keep it to about 3 pages.")
     if not any(line.strip() for line in lines):

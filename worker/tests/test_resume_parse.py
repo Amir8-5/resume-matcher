@@ -247,6 +247,17 @@ def test_docx_tables_stay_under_the_heading_above_them():
     ]
 
 
+def test_characters_that_cannot_be_sent_are_dropped(monkeypatch):
+    lines = ["Experience", "Built \ud835 a \x00parser", "Zoë — naïve 日本 🚀"]
+    monkeypatch.setattr("worker.resumes.parse._pdf_lines", lambda data: lines)
+
+    assert extract_lines(b"%PDF-", "pdf") == [
+        "Experience",
+        "Built  a parser",
+        "Zoë — naïve 日本 🚀",
+    ]
+
+
 def test_text_length_cap():
     long = make_docx(lambda d: [d.add_paragraph("word " * 400) for _ in range(10)])
     with pytest.raises(ResumeError) as err:
